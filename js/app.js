@@ -15,7 +15,7 @@ const hhmm = iso => { const d = new Date(iso); return `${pad(d.getHours())}:${pa
 const dateJp = ymd => { const d = new Date(ymd + 'T00:00:00'); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`; };
 const toBlob = (cv, type, q) => new Promise(r => cv.toBlob(r, type, q));
 
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.3.1';
 const DEFAULT_PRESETS = ['二丁掛,60,227', '小口平,60,108', 'ボーダータイル(30),30,227', 'ボーダータイル(40),40,227', '45二丁,45,95', '50角,45,45'].join('\n');
 const settings = { company: '', site: '', logo: '', footNote: '', tileW: 100, tileH: 260, pass: 60, caution: 65, margin: 7, ...LS.get('qcat.settings', {}) };
 const store = createStore();
@@ -58,7 +58,7 @@ function enter() {
   }
   $('logoutBtn').hidden = store.mode !== 'firebase';
   if (window.QCAT_TRIAL) {   // 公開試用版：印刷・ファイル保存が使えない環境のため非表示
-    $('rPrint').hidden = true;
+    $('rPrint').hidden = true; $('rPdf').hidden = true;
     $('banner').hidden = false; $('banner').textContent += '　【試用版】印刷/PDFとExcel出力は配布版で使えます。';
   }
   $('modeInfo').textContent = store.mode === 'firebase'
@@ -437,6 +437,49 @@ async function drawCal(force) {
   }
 }
 
+// 帳票1枚分のHTML。画面表示は全行、PDF作成は start〜end の行だけ・ヘッダー有無を切り替えて使う
+function paperHTML({ valid, invalid, from, to, start = 0, end = valid.length, head = true, foot = true, label = '' }) {
+  const n = s => valid.filter(r => r.session === s).length;
+  const fails = valid.filter(r => r.finalResult === 'fail').length;
+  const undecided = valid.filter(r => !r.finalResult).length;
+  let overall;
+  if (!valid.length) overall = '<span class="gr">検査なし</span>';
+  else if (undecided) overall = `<span class="wn">未確定あり（${undecided}件）</span>`;
+  else if (fails) overall = `<span class="ng">不合格あり（${fails}件）</span>`;
+  else overall = '<span class="ok">全件合格</span>';
+  const logo = settings.logo ? `<img src="${esc(settings.logo)}" alt="">` : 'ロゴ';
+  const rows = valid.slice(start, end).map((r, i) => `<tr data-id="${esc(r.id)}">
+      <td>${start + i + 1}</td><td>${esc(shortDate(r.date))}</td><td>${SESS[r.session]}</td><td>${esc(r.contractor)}</td><td>${esc(r.crew)}</td><td>${esc(r.location)}</td><td>${esc(hhmm(recTime(r)))}</td><td>${esc(r.tileModel)}</td>
+      <td class="pct">${Number(r.fillPct).toFixed(1)}%</td>
+      <td class="${r.result === 'pass' ? 'ok' : r.result === 'fail' ? 'ng' : 'wn'}">${RES[r.result]}</td>
+      <td class="${finalCls(r.finalResult)}">${finalTxt(r.finalResult)}</td>
+      <td>${esc(r.measurer)}</td>
+      <td><img data-k="shot" alt="検査写真"></td><td><img data-k="overlay" alt="解析結果"></td>
+      <td class="rm">${esc(r.remarks)}</td></tr>`).join('');
+  const base = '※接着率は、タイル裏面の撮影画像から接着剤が付着している面積の割合を画像解析で算出した値です。最終判定は検査者が写真で確認のうえ確定しています。時刻は写真の撮影時刻です。';
+  const first = valid[0] || {};
+  const W = [3.5, 6.5, 4.5, 7, 5.5, 9.5, 5, 5.5, 5.5, 5.5, 5.5, 5, 11, 11, 9.5];
+  return `${head ? `
+    <div class="ph">
+      <div class="phl"><div class="logo">${logo}</div>
+        <div class="phi">
+          <div class="ttl">外装タイル 有機系接着剤 充填率検査記録（Q-CAT）</div>
+          <div>${esc(settings.company || '（会社名・工事所名）')}</div>
+          <div>工事名：${esc(settings.site)}</div>
+          <div>施工日：${esc(rangeJp(from, to))}　合格基準：接着率 ${first.thresholdPass ?? settings.pass}% 以上</div>
+          <div>検査件数：計 ${valid.length}件（午前 ${n('AM')}件 / 午後 ${n('PM')}件）　総合：${overall}</div>
+        </div></div>
+      <table class="sign"><tr><th>検査者</th><th>確認者</th><th>主任者</th></tr><tr><td></td><td></td><td></td></tr></table>
+    </div>` : ''}
+    <table class="sheet">
+      <colgroup>${W.map(w => `<col style="width:${w}%">`).join('')}</colgroup>
+      <thead><tr><th>No.</th><th>施工日</th><th>時間帯</th><th>施工会社</th><th>施工者</th><th>施工箇所</th><th>撮影時刻</th><th>タイル</th><th>接着率</th><th>自動判定</th><th>最終判定</th><th>検査者</th><th>検査写真</th><th>解析結果</th><th>備考</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    ${valid.length ? '' : '<div class="emptyRow">この期間の検査記録はありません</div>'}
+    ${foot ? `<div class="foot">${esc(base)}${invalid.length ? `無効（再測定）${invalid.length}件は集計から除外しています。` : ''}${esc(settings.footNote)}</div>` : ''}
+    ${label ? `<div class="pageNo">${esc(label)}</div>` : ''}`;
+}
+
 async function loadReport(keepMonth) {
   let [from, to] = repRange();
   $('rFrom').value = from; $('rTo').value = to;
@@ -448,45 +491,7 @@ async function loadReport(keepMonth) {
   catch (e) { $('paper').innerHTML = `<div class="emptyRow">読み込みに失敗しました：${esc(e.code || e.message)}</div>`; fitPaper(); return; }
   const valid = currentRecs.filter(r => r.status !== 'retake');
   const invalid = currentRecs.filter(r => r.status === 'retake');
-  const n = s => valid.filter(r => r.session === s).length;
-  const fails = valid.filter(r => r.finalResult === 'fail').length;
-  const undecided = valid.filter(r => !r.finalResult).length;
-  let overall;
-  if (!valid.length) overall = '<span class="gr">検査なし</span>';
-  else if (undecided) overall = `<span class="wn">未確定あり（${undecided}件）</span>`;
-  else if (fails) overall = `<span class="ng">不合格あり（${fails}件）</span>`;
-  else overall = '<span class="ok">全件合格</span>';
-
-  const logo = settings.logo ? `<img src="${esc(settings.logo)}" alt="">` : 'ロゴ';
-  const rows = valid.map((r, i) => `<tr data-id="${esc(r.id)}">
-      <td>${i + 1}</td><td>${esc(shortDate(r.date))}</td><td>${SESS[r.session]}</td><td>${esc(r.contractor)}</td><td>${esc(r.crew)}</td><td>${esc(r.location)}</td><td>${esc(hhmm(recTime(r)))}</td><td>${esc(r.tileModel)}</td>
-      <td class="pct">${Number(r.fillPct).toFixed(1)}%</td>
-      <td class="${r.result === 'pass' ? 'ok' : r.result === 'fail' ? 'ng' : 'wn'}">${RES[r.result]}</td>
-      <td class="${finalCls(r.finalResult)}">${finalTxt(r.finalResult)}</td>
-      <td>${esc(r.measurer)}</td>
-      <td><img data-k="shot" alt="検査写真"></td><td><img data-k="overlay" alt="解析結果"></td>
-      <td class="rm">${esc(r.remarks)}</td></tr>`).join('');
-  const base = '※接着率は、タイル裏面の撮影画像から接着剤が付着している面積の割合を画像解析で算出した値です。最終判定は検査者が写真で確認のうえ確定しています。時刻は写真の撮影時刻です。';
-  const first = valid[0] || {};
-  const W = [3.5, 6.5, 4.5, 7, 5.5, 9.5, 5, 5.5, 5.5, 5.5, 5.5, 5, 11, 11, 9.5];
-  $('paper').innerHTML = `
-    <div class="ph">
-      <div class="phl"><div class="logo">${logo}</div>
-        <div class="phi">
-          <div class="ttl">外装タイル 有機系接着剤 充填率検査記録（Q-CAT）</div>
-          <div>${esc(settings.company || '（会社名・工事所名）')}</div>
-          <div>工事名：${esc(settings.site)}</div>
-          <div>施工日：${esc(rangeJp(from, to))}　合格基準：接着率 ${first.thresholdPass ?? settings.pass}% 以上</div>
-          <div>検査件数：計 ${valid.length}件（午前 ${n('AM')}件 / 午後 ${n('PM')}件）　総合：${overall}</div>
-        </div></div>
-      <table class="sign"><tr><th>検査者</th><th>確認者</th><th>主任者</th></tr><tr><td></td><td></td><td></td></tr></table>
-    </div>
-    <table class="sheet">
-      <colgroup>${W.map(w => `<col style="width:${w}%">`).join('')}</colgroup>
-      <thead><tr><th>No.</th><th>施工日</th><th>時間帯</th><th>施工会社</th><th>施工者</th><th>施工箇所</th><th>撮影時刻</th><th>タイル</th><th>接着率</th><th>自動判定</th><th>最終判定</th><th>検査者</th><th>検査写真</th><th>解析結果</th><th>備考</th></tr></thead>
-      <tbody>${rows}</tbody></table>
-    ${valid.length ? '' : '<div class="emptyRow">この期間の検査記録はありません</div>'}
-    <div class="foot">${esc(base)}${invalid.length ? `無効（再測定）${invalid.length}件は集計から除外しています。` : ''}${esc(settings.footNote)}</div>`;
+  $('paper').innerHTML = paperHTML({ valid, invalid, from, to });
   $('paper').querySelectorAll('tr[data-id]').forEach(tr => {
     const rec = valid.find(x => x.id === tr.dataset.id);
     tr.querySelectorAll('img[data-k]').forEach(img => {
@@ -538,6 +543,64 @@ $('rFrom').onchange = () => { calAnchor = null; if ($('rTo').value < $('rFrom').
 $('rTo').onchange = () => { calAnchor = null; loadReport(); };
 $('rToday').onclick = () => { $('rFrom').value = $('rTo').value = today(); calAnchor = null; loadReport(); };
 $('rMonth').onclick = () => { const t = today(); $('rFrom').value = t.slice(0, 8) + '01'; $('rTo').value = t.slice(0, 8) + p2(new Date(+t.slice(0, 4), +t.slice(5, 7), 0).getDate()); calAnchor = null; loadReport(); };
+
+// ---- PDF作成（iPhone/iPadのSafariは window.print が使えないことが多いため、アプリ内でPDFを直接作る） ----
+function loadScript(src) {
+  return new Promise((res, rej) => { const x = document.createElement('script'); x.src = src; x.onload = res; x.onerror = () => rej(new Error('script:' + src)); document.head.appendChild(x); });
+}
+const waitImg = img => new Promise(r => { if (img.complete && img.naturalWidth) return r(); img.onload = img.onerror = () => r(); setTimeout(r, 15000); });
+let pdfBusy = false, pdfUrl = null, pdfBlob = null, pdfName = '';
+async function makePdf() {
+  if (pdfBusy) return;
+  pdfBusy = true; const btn = $('rPdf'); btn.disabled = true; const label0 = btn.textContent;
+  let host;
+  try {
+    btn.textContent = '作成中…';
+    await loadReport();
+    const [from, to] = repRange();
+    const valid = currentRecs.filter(r => r.status !== 'retake'), invalid = currentRecs.filter(r => r.status === 'retake');
+    if (!valid.length) { toast('この期間に記録がありません'); return; }
+    await loadScript('vendor/html2canvas.min.js'); await loadScript('vendor/jspdf.umd.min.js');
+    host = document.createElement('div'); host.className = 'pdfHost'; document.body.appendChild(host);
+    const mk = (o) => { const el = document.createElement('div'); el.className = 'paper pdfPage'; el.innerHTML = paperHTML({ valid, invalid, from, to, ...o }); host.replaceChildren(el); return el; };
+    // 1) ページ分割（1ページに入る行数を実測）
+    const splits = []; let st = 0;
+    while (st < valid.length) {
+      const firstPage = st === 0; let cnt = Math.min(firstPage ? 4 : 5, valid.length - st);
+      for (;;) { const el = mk({ start: st, end: st + cnt, head: firstPage, foot: st + cnt >= valid.length }); if (el.scrollHeight <= el.clientHeight + 1 || cnt === 1) break; cnt--; }
+      splits.push([st, st + cnt]); st += cnt;
+    }
+    // 2) 各ページを画像化してPDFへ
+    const { jsPDF } = window.jspdf; const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    for (let i = 0; i < splits.length; i++) {
+      btn.textContent = `作成中… ${i + 1}/${splits.length}`;
+      const [a, b] = splits[i];
+      const el = mk({ start: a, end: b, head: i === 0, foot: i === splits.length - 1, label: `${i + 1} / ${splits.length}` });
+      await Promise.all([...el.querySelectorAll('img[data-k]')].map(async img => {
+        const rec = valid.find(x => x.id === img.closest('tr').dataset.id);
+        try { img.src = await store.imageUrl(rec, img.dataset.k); } catch { img.alt = '取得不可'; }
+        await waitImg(img);
+      }));
+      await Promise.all([...el.querySelectorAll('.logo img')].map(waitImg));
+      const cv = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true, scrollX: 0, scrollY: 0 });
+      if (i) pdf.addPage('a4', 'landscape');
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 10, 10, 277, 190);
+      cv.width = cv.height = 0;
+    }
+    pdfBlob = pdf.output('blob'); pdfName = `充填率検査記録_${from}${from === to ? '' : '_' + to}.pdf`;
+    if (pdfUrl) URL.revokeObjectURL(pdfUrl); pdfUrl = URL.createObjectURL(pdfBlob);
+    $('pdfInfo').textContent = `${pdfName}（${splits.length}ページ、${(pdfBlob.size / 1048576).toFixed(1)}MB）`;
+    let canShare = false; try { canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([pdfBlob], pdfName, { type: 'application/pdf' })] })); } catch { /* 共有不可 */ }
+    $('pdfShare').hidden = !canShare;
+    $('pdfDlg').hidden = false;
+  } catch (e) { toast('PDFの作成に失敗しました：' + (e.message || e.code || e), 8000); }
+  finally { if (host) host.remove(); btn.textContent = label0; btn.disabled = false; pdfBusy = false; }
+}
+$('rPdf').onclick = makePdf;
+$('pdfShare').onclick = async () => { try { await navigator.share({ files: [new File([pdfBlob], pdfName, { type: 'application/pdf' })], title: pdfName }); } catch (e) { if (e.name !== 'AbortError') toast('共有できませんでした。「開く」をお試しください'); } };
+$('pdfOpen').onclick = () => { if (!window.open(pdfUrl, '_blank')) location.href = pdfUrl; };
+$('pdfSave').onclick = () => { const a = document.createElement('a'); a.href = pdfUrl; a.download = pdfName; document.body.appendChild(a); a.click(); a.remove(); };
+$('pdfClose').onclick = () => { $('pdfDlg').hidden = true; };
 $('rPrint').onclick = async () => {
   await loadReport();
   const imgs = [...document.querySelectorAll('#paper img')];
