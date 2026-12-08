@@ -110,7 +110,7 @@
         <label>開始日<input id="rFrom" type="date"></label>
         <label>終了日<input id="rTo" type="date"></label>
       </div>
-      <div class="row"><button id="rToday">今日</button><button id="rMonth">今月</button><button id="rReload">更新</button><button id="rPrint" class="primary">印刷 / PDF</button></div>
+      <div class="row"><button id="rToday">今日</button><button id="rMonth">今月</button><button id="rReload">更新</button><button id="rPdf" class="primary">PDFを作成</button><button id="rPrint">印刷</button></div>
       <p class="hint">カレンダーは、1回目のタップで開始日、2回目のタップで終了日を指定できます（1日だけならタップ1回）。</p>
     </div>
     <div id="paperWrap"><div id="paper" class="paper"></div></div>
@@ -162,6 +162,15 @@
     <textarea id="dlgText" rows="3" placeholder="理由"></textarea>
     <p id="dlgErr" class="err"></p>
     <div class="row"><button id="dlgCancel">キャンセル</button><button id="dlgOk" class="primary">確定</button></div>
+  </div>
+</div>
+<div id="pdfDlg" class="dlg" hidden>
+  <div class="dlgBox">
+    <h2>PDFを作成しました</h2>
+    <p id="pdfInfo" class="hint"></p>
+    <p class="hint">スマホは「共有・保存」から「“ファイル”に保存」やAirPrintで印刷できます。うまくいかない場合は「開く」から表示してください。</p>
+    <div class="row"><button id="pdfShare" class="primary">共有・保存</button><button id="pdfOpen">開く</button><button id="pdfSave">ダウンロード</button></div>
+    <div class="row"><button id="pdfClose">閉じる</button></div>
   </div>
 </div>
 <div id="toast" class="toast" hidden></div>
