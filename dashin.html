@@ -73,6 +73,8 @@ button.big{width:100%;padding:14px;margin-top:10px;font-size:16px}
 .legend{position:absolute;left:10px;bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 90px);z-index:4}
 .legend button{padding:6px 10px;font-size:13px;border-width:2px;border-color:var(--c);background:#fff}
 .legend button.off{opacity:.4;text-decoration:line-through}
+.legend button.pt{border-color:#334155}
+.ptnum{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:12px;color:#fff;font-weight:700;font-size:13px;padding:0 4px}
 .legend .sw{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:5px}
 .zoomBtns{position:absolute;right:10px;bottom:max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;z-index:4}
 .zoomBtns button{width:48px;height:48px;padding:0;font-size:22px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
@@ -120,6 +122,7 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:16px 0}
   <div class="tabs">
     <button data-tab="tDraw" class="on">図面</button>
     <button data-tab="tRec">検査記録一覧</button>
+    <button data-tab="tPt">指摘箇所一覧</button>
   </div>
   <div class="content" id="tDraw">
     <div class="toolbar"><button class="primary" id="addDrawing">＋ 図面を登録</button><span class="muted small">立面図・平面図・断面図（画像 / PDF）</span></div>
@@ -138,6 +141,17 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:16px 0}
     <p class="summary" id="rSum"></p>
     <div class="tablewrap"><table><thead><tr><th>検査日</th><th>図面</th><th>検査場所</th><th>結果</th><th>不良枚数</th><th>検査者</th><th>備考</th></tr></thead><tbody id="rBody"></tbody></table></div>
   </div>
+  <div class="content hidden" id="tPt">
+    <div class="toolbar">
+      <select id="pDraw"></select>
+      <select id="pType"></select>
+      <select id="pStat"></select>
+      <input id="pQ" placeholder="場所・内容で検索" style="min-width:160px">
+      <button id="pCsvBtn">CSV出力</button>
+    </div>
+    <p class="summary" id="pSum"></p>
+    <div class="tablewrap"><table><thead><tr><th>No.</th><th>図面</th><th>種類</th><th>状態</th><th>枚数</th><th>場所</th><th>指摘日</th><th>指摘者</th><th>補修日</th><th>内容・備考</th></tr></thead><tbody id="pBody"></tbody></table></div>
+  </div>
 </div>
 
 <!-- 図面ビューア -->
@@ -149,11 +163,12 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:16px 0}
       <button data-mode="view" class="on">✋ 移動・確認</button>
       <button data-mode="rect">▭ 四角で囲む</button>
       <button data-mode="poly">⬠ 多角形で囲む</button>
+      <button data-mode="point">📍 指摘箇所</button>
     </div>
     <button id="vMore">⋯</button>
   </div>
   <div id="stage">
-    <div id="inner"><img id="planImg" alt=""><svg id="ov" xmlns="http://www.w3.org/2000/svg"><g id="areasG"></g><g id="draftG"></g></svg></div>
+    <div id="inner"><img id="planImg" alt=""><svg id="ov" xmlns="http://www.w3.org/2000/svg"><g id="areasG"></g><g id="pointsG"></g><g id="draftG"></g></svg></div>
     <div class="floatbar hidden" id="polyBar"><span id="polyMsg"></span><button id="polyUndo">1点戻す</button><button id="polyCancel">やり直し</button><button class="primary" id="polyDone">確定</button></div>
     <div class="hint hidden" id="hint"></div>
     <div class="legend" id="legend"></div>
@@ -205,6 +220,16 @@ const RESULTS = {
   both: {label:'浮き・割れ', color:'#9333ea'},
   re:   {label:'要再検査',   color:'#2563eb'}
 };
+const PT_TYPES = {
+  uki:   {label:'浮き',     color:'#ea580c'},
+  ware:  {label:'割れ',     color:'#dc2626'},
+  kake:  {label:'欠け',     color:'#db2777'},
+  meji:  {label:'目地不良', color:'#0891b2'},
+  other: {label:'その他',   color:'#475569'}
+};
+const PT_STAT = {open:'未補修', done:'補修済'};
+const ptColor = k => (PT_TYPES[k] || PT_TYPES.other).color;
+const ptLabel = k => (PT_TYPES[k] || PT_TYPES.other).label;
 const KINDS = ['立面図','平面図','断面図','展開図','その他'];
 
 const $ = s => document.querySelector(s);
@@ -290,7 +315,8 @@ const S = {
   name: localStorage.getItem('dashin_name') || '',
   drawings: [], areas: [], cur: null,
   mode: 'view', tx: 0, ty: 0, sc: 1, fitS: 1, minS: .1, maxS: 10,
-  draft: null, sel: null, hidden: new Set(), labels: true, lastLoc: ''
+  draft: null, sel: null, hidden: new Set(), labels: true, lastLoc: '',
+  points: [], selPt: null, hidePoints: false, movingPt: null, lastPtType: 'uki'
 };
 let store;
 const imgCache = {};
@@ -340,13 +366,18 @@ function startApp() {
     S.areas = list; renderDrawings(); renderRecords();
     if (S.cur) { renderAreas(); renderLegend(); }
   }));
+  unsubs.push(store.watch('points', list => {
+    S.points = list; renderDrawings(); renderPointList();
+    if (S.cur) { renderAreas(); renderLegend(); }
+  }));
 }
 
 /* ---------------- ホーム：タブ ---------------- */
 $$('.tabs button').forEach(b => b.onclick = () => {
   $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  ['tDraw', 'tRec'].forEach(id => $('#' + id).classList.toggle('hidden', id !== b.dataset.tab));
+  ['tDraw', 'tRec', 'tPt'].forEach(id => $('#' + id).classList.toggle('hidden', id !== b.dataset.tab));
   if (b.dataset.tab === 'tRec') renderRecords();
+  if (b.dataset.tab === 'tPt') renderPointList();
 });
 
 /* ---------------- 図面一覧 ---------------- */
@@ -359,7 +390,7 @@ function renderDrawings() {
     const cnt = Object.keys(RESULTS).map(k => { const n = as.filter(a => a.result === k).length; return n ? `<span class="dot" style="background:${RESULTS[k].color}"></span>${RESULTS[k].label} ${n}` : ''; }).join('');
     const last = as.reduce((m, a) => (a.date || '') > m ? a.date : m, '');
     return `<div class="card" data-id="${d.id}"><div class="thumb">${d.thumb ? `<img src="${d.thumb}" alt="">` : ''}</div>
-      <div class="cinfo"><div class="cname">${esc(d.name)}</div><div class="ckind">${esc(d.kind)} ・ 検査 ${as.length}箇所${last ? ' ・ 最終 ' + last : ''}</div><div class="ccnt">${cnt || '<span class="muted small">未検査</span>'}</div></div>
+      <div class="cinfo"><div class="cname">${esc(d.name)}</div><div class="ckind">${esc(d.kind)} ・ 検査 ${as.length}箇所 ・ 指摘 ${S.points.filter(p => p.drawingId === d.id).length}件${last ? ' ・ 最終 ' + last : ''}</div><div class="ccnt">${cnt || '<span class="muted small">未検査</span>'}</div></div>
       <button class="cedit" data-edit="${d.id}">⋯</button></div>`;
   }).join('');
 }
@@ -456,7 +487,7 @@ $('#addDrawing').onclick = () => {
 };
 function editDrawingModal(id) {
   const d = S.drawings.find(x => x.id === id); if (!d) return;
-  const n = S.areas.filter(a => a.drawingId === id).length;
+  const n = S.areas.filter(a => a.drawingId === id).length + S.points.filter(q => q.drawingId === id).length;
   openModal(`<h3>図面の編集</h3>
     <label>図面名<input id="edName" value="${esc(d.name)}"></label>
     <label>種別<select id="edKind">${KINDS.map(k => `<option ${k === d.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
@@ -467,6 +498,7 @@ function editDrawingModal(id) {
   $('#edDel').onclick = async () => {
     if (!confirm(`「${d.name}」と、この図面の検査記録 ${n}件 を削除します。元に戻せません。よろしいですか？`)) return;
     for (const a of S.areas.filter(a => a.drawingId === id)) await store.del('areas', a.id);
+    for (const q of S.points.filter(q => q.drawingId === id)) await store.del('points', q.id);
     await store.del('drawing_imgs', id); await store.del('drawings', id);
     closeModal(); toast('削除しました');
   };
@@ -474,7 +506,7 @@ function editDrawingModal(id) {
 
 /* ---------------- 図面ビューア ---------------- */
 const stage = $('#stage'), inner = $('#inner'), ov = $('#ov'), planImg = $('#planImg');
-async function openDrawing(id, focusId) {
+async function openDrawing(id, focusId, focusPt) {
   const d = S.drawings.find(x => x.id === id); if (!d) return;
   S.cur = d; S.sel = focusId || null; setMode('view');
   show('viewer'); $('#vTitle').textContent = `${d.name}（${d.kind}）`;
@@ -484,6 +516,7 @@ async function openDrawing(id, focusId) {
   planImg.src = imgCache[id] || d.thumb || '';
   fit(); renderLegend(); renderAreas();
   if (focusId) focusArea(focusId);
+  if (focusPt) focusPoint(focusPt);
   if (!imgCache[id]) {
     try { const r = await store.get('drawing_imgs', id); imgCache[id] = r?.data || ''; if (S.cur?.id === id && imgCache[id]) planImg.src = imgCache[id]; }
     catch (e) { toast('図面画像の取得に失敗しました'); }
@@ -513,6 +546,11 @@ function toImg(cx, cy) {
   const r = stage.getBoundingClientRect();
   return {x: clamp((cx - r.left - S.tx) / S.sc, 0, S.cur.w), y: clamp((cy - r.top - S.ty) / S.sc, 0, S.cur.h)};
 }
+function focusPoint(id) {
+  const q = S.points.find(x => x.id === id); if (!q || !S.cur) return;
+  const r = stage.getBoundingClientRect(); const s = clamp(S.fitS * 4, S.fitS, S.maxS);
+  S.sc = s; S.tx = r.width / 2 - q.x * S.cur.w * s; S.ty = r.height / 2 - q.y * S.cur.h * s; S.selPt = id; applyT();
+}
 function focusArea(id) {
   const a = S.areas.find(x => x.id === id); if (!a || !S.cur) return;
   const xs = a.pts.map(p => p.x * S.cur.w), ys = a.pts.map(p => p.y * S.cur.h);
@@ -530,7 +568,9 @@ function setMode(m) {
   S.draft = m === 'poly' ? {type: 'poly', pts: []} : null;
   $('#polyBar').classList.toggle('hidden', m !== 'poly');
   updatePolyMsg(); renderDraft();
-  if (m === 'rect') showHint('検査範囲をドラッグして囲む（2本指で拡大・移動）');
+  S.movingPt = null;
+  if (m === 'point') showHint('指摘箇所をタップすると番号付きで追加します（番号タップで編集）');
+  else if (m === 'rect') showHint('検査範囲をドラッグして囲む（2本指で拡大・移動）');
   else if (m === 'view') showHint('囲み範囲をタップすると記録を確認・編集できます');
   else hideHint();
 }
@@ -624,8 +664,28 @@ stage.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.c
 
 function polyArea(P) { let s = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) s += (P[j].x + P[i].x) * (P[j].y - P[i].y); return Math.abs(s / 2); }
 function inPoly(p, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { if (((P[i].y > p.y) !== (P[j].y > p.y)) && (p.x < (P[j].x - P[i].x) * (p.y - P[i].y) / (P[j].y - P[i].y) + P[i].x)) c = !c; } return c; }
+function hitPoint(cx, cy) {
+  const r = stage.getBoundingClientRect(); let best = null, bd = 22;
+  if (S.hidePoints) return null;
+  for (const q of S.points) {
+    if (q.drawingId !== S.cur.id) continue;
+    const sx = r.left + S.tx + q.x * S.cur.w * S.sc, sy = r.top + S.ty + q.y * S.cur.h * S.sc;
+    const dd = Math.hypot(sx - cx, sy - cy); if (dd < bd) { bd = dd; best = q; }
+  }
+  return best;
+}
 function tapAt(cx, cy) {
   const p = toImg(cx, cy);
+  if (S.movingPt) {                       // 指摘箇所の位置を移動
+    const id = S.movingPt; S.movingPt = null; hideHint();
+    store.set('points', id, {x: +(p.x / S.cur.w).toFixed(5), y: +(p.y / S.cur.h).toFixed(5), updatedAt: Date.now(), updatedBy: S.name}).catch(e => toast('保存エラー：' + e.message));
+    toast('位置を移動しました'); return;
+  }
+  if (S.mode !== 'poly') {
+    const hp = hitPoint(cx, cy);
+    if (hp) { S.selPt = hp.id; renderAreas(); openPointForm(hp); return; }
+  }
+  if (S.mode === 'point') { openPointForm(null, {x: +(p.x / S.cur.w).toFixed(5), y: +(p.y / S.cur.h).toFixed(5)}); return; }
   if (S.mode === 'poly') {
     const P = S.draft.pts;
     if (P.length >= 3 && Math.hypot((P[0].x - p.x) * S.sc, (P[0].y - p.y) * S.sc) < 20) { finishDraft(); return; }
@@ -636,6 +696,62 @@ function tapAt(cx, cy) {
   if (!hits.length) { if (S.sel) { S.sel = null; renderAreas(); } return; }
   hits.sort((a, b) => polyArea(a.pts) - polyArea(b.pts));
   S.sel = hits[0].id; renderAreas(); openAreaForm(hits[0]);
+}
+
+/* 指摘箇所フォーム */
+function nextPointNo(drawingId) { return S.points.filter(q => q.drawingId === drawingId).reduce((m, q) => Math.max(m, q.no || 0), 0) + 1; }
+function areaAt(pt) {                     // 指摘箇所を含む検査範囲（あれば場所を引き継ぐ）
+  const hits = S.areas.filter(a => a.drawingId === S.cur.id && a.pts?.length >= 3 && inPoly(pt, a.pts));
+  hits.sort((a, b) => polyArea(a.pts) - polyArea(b.pts)); return hits[0] || null;
+}
+function openPointForm(pt, pos) {
+  const ar = pt ? null : areaAt(pos);
+  const q = pt || {no: nextPointNo(S.cur.id), type: S.lastPtType, status: 'open', count: '', location: ar?.location || S.lastLoc || '',
+    date: today(), inspector: S.name, memo: '', repairDate: '', repairBy: ''};
+  const locs = [...new Set(S.areas.map(x => x.location).concat(S.points.map(x => x.location)).filter(Boolean))];
+  openModal(`<h3><span class="ptnum" style="background:${ptColor(q.type)}" id="ptNumBadge">${q.no}</span> 指摘箇所${pt ? '' : 'の登録'}<span class="muted small" style="margin-left:8px">${esc(S.cur.name)}</span></h3>
+    <label style="margin-bottom:0">種類</label>
+    <div class="resSel" id="ptTypeSel">${Object.entries(PT_TYPES).map(([k, v]) => `<button type="button" data-t="${k}" class="${q.type === k ? 'on' : ''}" style="--c:${v.color}">${v.label}</button>`).join('')}</div>
+    <div class="grid2"><label>枚数<input type="number" id="qCount" min="0" inputmode="numeric" value="${esc(q.count)}" placeholder="任意"></label>
+    <label>番号<input type="number" id="qNo" min="1" inputmode="numeric" value="${esc(q.no)}"></label></div>
+    <label>場所<input id="qLoc" value="${esc(q.location)}" list="qLocList" placeholder="例：北面 5F X3通り"></label>
+    <datalist id="qLocList">${locs.map(l => `<option value="${esc(l)}">`).join('')}</datalist>
+    <div class="grid2"><label>指摘日<input type="date" id="qDate" value="${esc(q.date)}"></label>
+    <label>指摘者<input id="qInsp" value="${esc(q.inspector)}"></label></div>
+    <label>内容・備考<textarea id="qMemo" rows="2" placeholder="任意">${esc(q.memo)}</textarea></label>
+    <label style="margin-bottom:0">状態</label>
+    <div class="resSel" id="ptStatSel"><button type="button" data-s="open" class="${q.status !== 'done' ? 'on' : ''}" style="--c:#b91c1c">未補修</button><button type="button" data-s="done" class="${q.status === 'done' ? 'on' : ''}" style="--c:#16a34a">補修済</button></div>
+    <div class="grid2 ${q.status === 'done' ? '' : 'hidden'}" id="repairRow"><label>補修確認日<input type="date" id="qRDate" value="${esc(q.repairDate || today())}"></label>
+    <label>確認者<input id="qRBy" value="${esc(q.repairBy || S.name)}"></label></div>
+    ${pt ? `<div class="muted small">登録：${esc(pt.createdBy || '')} ${fmtDT(pt.createdAt)}${pt.updatedAt && pt.updatedAt !== pt.createdAt ? ` ／ 更新：${esc(pt.updatedBy || '')} ${fmtDT(pt.updatedAt)}` : ''}</div>` : ''}
+    <div class="mbtns">${pt ? '<button class="danger" id="qDel">削除</button><button id="qMove">位置を移動</button>' : ''}<button id="qCancel">${pt ? '閉じる' : 'キャンセル'}</button><button class="primary" id="qSave">保存</button></div>`);
+  let type = q.type, stat = q.status === 'done' ? 'done' : 'open';
+  $$('#ptTypeSel button').forEach(b => b.onclick = () => { type = b.dataset.t; $$('#ptTypeSel button').forEach(x => x.classList.toggle('on', x === b)); $('#ptNumBadge').style.background = ptColor(type); });
+  $$('#ptStatSel button').forEach(b => b.onclick = () => { stat = b.dataset.s; $$('#ptStatSel button').forEach(x => x.classList.toggle('on', x === b)); $('#repairRow').classList.toggle('hidden', stat !== 'done'); });
+  const close = () => { closeModal(); S.selPt = null; renderAreas(); };
+  $('#qCancel').onclick = close;
+  $('#qSave').onclick = () => {
+    const no = parseInt($('#qNo').value, 10);
+    if (!no || no < 1) { toast('番号を入力してください'); return; }
+    if (S.points.some(x => x.drawingId === S.cur.id && x.no === no && x.id !== pt?.id)) { toast(`番号 ${no} はこの図面で使用済みです`); return; }
+    const now = Date.now();
+    const data = {no, type, status: stat, count: $('#qCount').value === '' ? '' : Number($('#qCount').value), location: $('#qLoc').value.trim(),
+      date: $('#qDate').value, inspector: $('#qInsp').value.trim(), memo: $('#qMemo').value.trim(),
+      repairDate: stat === 'done' ? $('#qRDate').value : '', repairBy: stat === 'done' ? $('#qRBy').value.trim() : '',
+      updatedAt: now, updatedBy: S.name};
+    const pr = pt ? store.set('points', pt.id, data)
+                  : store.set('points', uid(), {...data, drawingId: S.cur.id, x: pos.x, y: pos.y, areaId: ar?.id || '', createdAt: now, createdBy: S.name});
+    pr.catch(e => toast('保存エラー：' + e.message));
+    S.lastPtType = type; if (data.location) S.lastLoc = data.location;
+    close(); toast(pt ? '保存しました' : `指摘 ${no} を追加しました`);
+  };
+  if (pt) {
+    $('#qDel').onclick = () => {
+      if (!confirm(`指摘 ${pt.no} を削除します。番号は詰めずに欠番になります。よろしいですか？`)) return;
+      store.del('points', pt.id).catch(e => toast('削除エラー：' + e.message)); close(); toast('削除しました');
+    };
+    $('#qMove').onclick = () => { closeModal(); S.movingPt = pt.id; showHint(`指摘 ${pt.no} の新しい位置をタップしてください`); };
+  }
 }
 
 /* 囲み範囲の表示 */
@@ -655,14 +771,35 @@ function renderAreas() {
     }
   }
   $('#areasG').innerHTML = shapes + labels;
+  renderPoints();
+}
+function renderPoints() {
+  const g = $('#pointsG'); if (!S.cur || S.hidePoints) { g.innerHTML = ''; return; }
+  const W = S.cur.w, H = S.cur.h, k = 1 / S.sc, R = 14 * k;
+  const pts = S.points.filter(q => q.drawingId === S.cur.id).sort((a, b) => (a.no || 0) - (b.no || 0));
+  let h = '';
+  for (const q of pts) {
+    const x = q.x * W, y = q.y * H, c = ptColor(q.type), done = q.status === 'done', sel = q.id === S.selPt;
+    const fs = (String(q.no).length > 2 ? 10.5 : 13.5) * k;
+    h += `<g opacity="${done ? .7 : 1}">`
+      + `<circle cx="${x}" cy="${y}" r="${R + (sel ? 3 * k : 0)}" fill="${done ? '#fff' : c}" stroke="${sel ? '#0f172a' : (done ? c : '#fff')}" stroke-width="${(sel ? 3 : 2) * k}"/>`
+      + `<text x="${x}" y="${y}" font-size="${fs}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${done ? c : '#fff'}">${q.no}</text>`
+      + (done ? `<text x="${x + R * .95}" y="${y - R * .8}" font-size="${11 * k}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#16a34a" stroke="#fff" stroke-width="${3 * k}" paint-order="stroke">✓</text>` : '')
+      + `</g>`;
+  }
+  g.innerHTML = h;
 }
 function renderLegend() {
   if (!S.cur) return;
   const as = S.areas.filter(a => a.drawingId === S.cur.id);
   $('#legend').innerHTML = Object.entries(RESULTS).map(([k, v]) =>
-    `<button data-k="${k}" class="${S.hidden.has(k) ? 'off' : ''}" style="--c:${v.color}"><span class="sw"></span>${v.label} ${as.filter(a => a.result === k).length}</button>`).join('');
+    `<button data-k="${k}" class="${S.hidden.has(k) ? 'off' : ''}" style="--c:${v.color}"><span class="sw"></span>${v.label} ${as.filter(a => a.result === k).length}</button>`).join('')
+    + (() => { const ps = S.points.filter(q => q.drawingId === S.cur.id); const op = ps.filter(q => q.status !== 'done').length;
+      return `<button data-k="__pt" class="pt ${S.hidePoints ? 'off' : ''}">📍 指摘 ${ps.length}（未補修 ${op}）</button>`; })();
 }
-$('#legend').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k; S.hidden.has(k) ? S.hidden.delete(k) : S.hidden.add(k); renderLegend(); renderAreas(); };
+$('#legend').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k;
+  if (k === '__pt') { S.hidePoints = !S.hidePoints; renderLegend(); renderAreas(); return; }
+  S.hidden.has(k) ? S.hidden.delete(k) : S.hidden.add(k); renderLegend(); renderAreas(); };
 
 /* 検査記録フォーム */
 function openAreaForm(area, pts) {
@@ -732,6 +869,17 @@ async function exportImage() {
     a.pts.forEach((p, i) => { const x = p.x * W, y = head + p.y * H; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath();
     ctx.globalAlpha = .25; ctx.fillStyle = c; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = lw; ctx.strokeStyle = c; ctx.stroke();
   }
+  if (!S.hidePoints) {
+    const R = Math.max(10, W / 140);
+    for (const q of S.points.filter(q => q.drawingId === d.id).sort((a, b) => a.no - b.no)) {
+      const x = q.x * W, y = head + q.y * H, c = ptColor(q.type), done = q.status === 'done';
+      ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fillStyle = done ? '#fff' : c; ctx.fill();
+      ctx.lineWidth = R * .18; ctx.strokeStyle = done ? c : '#fff'; ctx.stroke();
+      ctx.fillStyle = done ? c : '#fff'; ctx.font = `bold ${R * (String(q.no).length > 2 ? .8 : 1.05)}px sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(q.no), x, y + R * .05);
+    }
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  }
   if (S.labels) {
     ctx.font = `bold ${fs}px sans-serif`; ctx.lineJoin = 'round';
     for (const a of list) {
@@ -741,7 +889,8 @@ async function exportImage() {
     }
   }
   const hf = head * .36; ctx.fillStyle = '#0f172a'; ctx.font = `bold ${hf}px sans-serif`; ctx.textBaseline = 'middle';
-  ctx.fillText(`${SITE_NAME}　${d.name}　タイル打診検査状況（${today()} 出力）`, head * .3, head * .5);
+  const ps = S.points.filter(q => q.drawingId === d.id), pOpen = ps.filter(q => q.status !== 'done').length;
+  ctx.fillText(`${SITE_NAME}　${d.name}　タイル打診検査状況（${today()} 出力）　指摘 ${ps.length}件（未補修 ${pOpen}）`, head * .3, head * .5);
   let lx = W - head * .3; ctx.font = `${hf * .8}px sans-serif`;
   for (const [k, v] of Object.entries(RESULTS).reverse()) {
     const t = `${v.label} ${list.filter(a => a.result === k).length}`; const tw = ctx.measureText(t).width;
@@ -788,6 +937,39 @@ $('#csvBtn').onclick = () => {
   const lines = [head, ...filteredRecords().map(a => [a.date, dmap[a.drawingId]?.name, dmap[a.drawingId]?.kind, a.location, resLabel(a.result), a.count, a.inspector, a.memo, a.createdBy, fmtDT(a.createdAt), a.updatedBy, fmtDT(a.updatedAt)])]
     .map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
   shareOrDownload(new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv'}), `打診検査記録_${SITE_ID}_${today()}.csv`);
+};
+
+/* ---------------- 指摘箇所一覧 ---------------- */
+function filteredPoints() {
+  const fd = $('#pDraw').value, ft = $('#pType').value, fs = $('#pStat').value, qq = $('#pQ').value.trim();
+  const order = Object.fromEntries(sortedDrawings().map((d, i) => [d.id, i]));
+  return S.points.filter(q => (!fd || q.drawingId === fd) && (!ft || q.type === ft) && (!fs || (q.status === 'done' ? 'done' : 'open') === fs)
+      && (!qq || (q.location || '').includes(qq) || (q.memo || '').includes(qq)))
+    .sort((a, b) => (order[a.drawingId] ?? 999) - (order[b.drawingId] ?? 999) || (a.no || 0) - (b.no || 0));
+}
+function renderPointList() {
+  fillSelect($('#pDraw'), sortedDrawings().map(d => [d.id, d.name]), '図面：すべて');
+  fillSelect($('#pType'), Object.entries(PT_TYPES).map(([k, v]) => [k, v.label]), '種類：すべて');
+  fillSelect($('#pStat'), Object.entries(PT_STAT), '状態：すべて');
+  const rows = filteredPoints(), dmap = Object.fromEntries(S.drawings.map(d => [d.id, d]));
+  const open = rows.filter(q => q.status !== 'done').length, cnt = rows.reduce((s, q) => s + (Number(q.count) || 0), 0);
+  $('#pSum').textContent = `${rows.length}件（未補修 ${open} ／ 補修済 ${rows.length - open}）　枚数 合計 ${cnt}枚`;
+  $('#pBody').innerHTML = rows.length ? rows.map(q => `<tr data-id="${q.id}" data-d="${q.drawingId}">
+    <td><span class="ptnum" style="background:${ptColor(q.type)}">${q.no}</span></td><td>${esc(dmap[q.drawingId]?.name || '（削除済）')}</td>
+    <td>${esc(ptLabel(q.type))}</td><td><span class="tag" style="background:${q.status === 'done' ? '#16a34a' : '#b91c1c'}">${q.status === 'done' ? '補修済' : '未補修'}</span></td>
+    <td>${q.count === '' || q.count == null ? '' : esc(q.count)}</td><td>${esc(q.location)}</td><td>${esc(q.date)}</td><td>${esc(q.inspector)}</td>
+    <td>${esc(q.repairDate || '')}</td><td class="memo">${esc(q.memo)}</td></tr>`).join('')
+    : '<tr><td colspan="10" class="muted" style="text-align:center;padding:24px">該当する指摘箇所はありません</td></tr>';
+}
+['#pDraw', '#pType', '#pStat'].forEach(x => $(x).onchange = renderPointList);
+$('#pQ').oninput = renderPointList;
+$('#pBody').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr && S.drawings.some(d => d.id === tr.dataset.d)) openDrawing(tr.dataset.d, null, tr.dataset.id); };
+$('#pCsvBtn').onclick = () => {
+  const dmap = Object.fromEntries(S.drawings.map(d => [d.id, d]));
+  const head = ['No.', '図面', '種類', '状態', '枚数', '場所', '指摘日', '指摘者', '補修確認日', '確認者', '内容・備考', '登録者', '登録日時'];
+  const lines = [head, ...filteredPoints().map(q => [q.no, dmap[q.drawingId]?.name, ptLabel(q.type), q.status === 'done' ? '補修済' : '未補修', q.count, q.location, q.date, q.inspector, q.repairDate, q.repairBy, q.memo, q.createdBy, fmtDT(q.createdAt)])]
+    .map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+  shareOrDownload(new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv'}), `打診_指摘箇所_${SITE_ID}_${today()}.csv`);
 };
 
 /* ---------------- 設定 ---------------- */
