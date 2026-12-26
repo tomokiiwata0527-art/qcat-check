@@ -4,9 +4,13 @@ service cloud.firestore {
 
     // ===== 共通 =====
     function signedIn() { return request.auth != null; }
-    // Q-CAT用：個人アカウント（メール／パスワード）でのログインのみ。打診の匿名ログインは除外
+    // Q-CAT用：コンソールで登録した人（qcat_users または admins にUIDがある人）だけ。
+    // 打診の匿名ログインや、勝手に作られたメールアカウントは除外
     function realUser() {
-      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      return signedIn()
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && (exists(/databases/$(database)/documents/qcat_users/$(request.auth.uid))
+            || exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
     function isAdmin() {
       return realUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
@@ -25,6 +29,12 @@ service cloud.firestore {
     // 管理者名簿：本人の有無確認のみ可。登録・変更はFirebaseコンソールからのみ。
     match /admins/{uid} {
       allow read: if realUser() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // 利用者名簿：本人の有無確認のみ可。登録・変更はFirebaseコンソールからのみ。
+    match /qcat_users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
       allow write: if false;
     }
 
