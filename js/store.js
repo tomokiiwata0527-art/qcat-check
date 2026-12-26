@@ -105,7 +105,8 @@ class FirebaseStore {
     return this.user;
   }
   async _setUser(u) {
-    if (!u) { this.user = null; return; }
+    // 打診アプリ（PIN・匿名ログイン）の利用者はQ-CATの利用者として扱わない
+    if (!u || u.isAnonymous) { this.user = null; return; }
     let isAdmin = false;
     try { isAdmin = (await this.m.getDoc(this.m.doc(this.fs, 'admins', u.uid))).exists(); } catch { /* ルール上読めない=非管理者 */ }
     this.user = { uid: u.uid, email: u.email, isAdmin };
