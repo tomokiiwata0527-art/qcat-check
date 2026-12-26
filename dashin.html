@@ -88,7 +88,7 @@ button.big{width:100%;padding:14px;margin-top:10px;font-size:16px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .grid2 label{margin:6px 0}
 .resSel{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
-.resSel button{border:2px solid var(--c);color:var(--c);font-weight:700;padding:10px 12px;flex:1;min-width:88px}
+.resSel button{border:2px solid var(--c);color:var(--c);font-weight:700;padding:10px 8px;flex:1;min-width:76px;white-space:nowrap}
 .resSel button.on{background:var(--c);color:#fff}
 .menuList button{display:block;width:100%;text-align:left;margin:6px 0;padding:14px}
 hr{border:0;border-top:1px solid #e2e8f0;margin:16px 0}
@@ -214,12 +214,24 @@ const DEFAULT_PIN = '123456';      // デモモード専用の初期PIN
 
 /* ================================================================ */
 const RESULTS = {
-  ok:   {label:'異常なし',   color:'#16a34a'},
-  uki:  {label:'浮き',       color:'#f59e0b'},
-  ware: {label:'割れ',       color:'#dc2626'},
-  both: {label:'浮き・割れ', color:'#9333ea'},
-  re:   {label:'要再検査',   color:'#2563eb'}
+  ok:   {label:'異常なし', color:'#16a34a'},
+  uki:  {label:'浮き',     color:'#f59e0b'},
+  ware: {label:'割れ',     color:'#dc2626'},
+  kake: {label:'欠け',     color:'#db2777'},
+  meji: {label:'目地不良', color:'#0891b2'},
+  re:   {label:'要再検査', color:'#2563eb'}
 };
+// 結果は複数選択（「異常なし」だけは単独）。範囲の色は重い順の先頭で決める
+const RES_PRIORITY = ['ware', 'uki', 'kake', 'meji', 're', 'ok'];
+function resList(a) {
+  if (Array.isArray(a.results) && a.results.length) return a.results;
+  if (a.result === 'both') return ['uki', 'ware'];          // 旧データ（浮き・割れ）
+  return a.result ? [a.result] : [];
+}
+const resMain = a => RES_PRIORITY.find(k => resList(a).includes(k)) || 'ok';
+const resText = a => RES_PRIORITY.filter(k => resList(a).includes(k)).map(k => RESULTS[k].label).join('・');
+const hasRes = (a, k) => resList(a).includes(k);
+const areaHidden = a => resList(a).length > 0 && resList(a).every(k => S.hidden.has(k));
 const PT_TYPES = {
   uki:   {label:'浮き',     color:'#ea580c'},
   ware:  {label:'割れ',     color:'#dc2626'},
@@ -387,7 +399,7 @@ function renderDrawings() {
   if (!ds.length) { g.innerHTML = '<div class="empty">まだ図面がありません。<br>「＋ 図面を登録」から立面図などの画像・PDFを登録してください。</div>'; return; }
   g.innerHTML = ds.map(d => {
     const as = S.areas.filter(a => a.drawingId === d.id);
-    const cnt = Object.keys(RESULTS).map(k => { const n = as.filter(a => a.result === k).length; return n ? `<span class="dot" style="background:${RESULTS[k].color}"></span>${RESULTS[k].label} ${n}` : ''; }).join('');
+    const cnt = Object.keys(RESULTS).map(k => { const n = as.filter(a => hasRes(a, k)).length; return n ? `<span class="dot" style="background:${RESULTS[k].color}"></span>${RESULTS[k].label} ${n}` : ''; }).join('');
     const last = as.reduce((m, a) => (a.date || '') > m ? a.date : m, '');
     return `<div class="card" data-id="${d.id}"><div class="thumb">${d.thumb ? `<img src="${d.thumb}" alt="">` : ''}</div>
       <div class="cinfo"><div class="cname">${esc(d.name)}</div><div class="ckind">${esc(d.kind)} ・ 検査 ${as.length}箇所 ・ 指摘 ${S.points.filter(p => p.drawingId === d.id).length}件${last ? ' ・ 最終 ' + last : ''}</div><div class="ccnt">${cnt || '<span class="muted small">未検査</span>'}</div></div>
@@ -692,7 +704,7 @@ function tapAt(cx, cy) {
     P.push(p); renderDraft(); updatePolyMsg(); return;
   }
   const n = {x: p.x / S.cur.w, y: p.y / S.cur.h};
-  const hits = S.areas.filter(a => a.drawingId === S.cur.id && !S.hidden.has(a.result) && a.pts?.length >= 3 && inPoly(n, a.pts));
+  const hits = S.areas.filter(a => a.drawingId === S.cur.id && !areaHidden(a) && a.pts?.length >= 3 && inPoly(n, a.pts));
   if (!hits.length) { if (S.sel) { S.sel = null; renderAreas(); } return; }
   hits.sort((a, b) => polyArea(a.pts) - polyArea(b.pts));
   S.sel = hits[0].id; renderAreas(); openAreaForm(hits[0]);
@@ -758,16 +770,16 @@ function openPointForm(pt, pos) {
 function renderAreas() {
   if (!S.cur) return;
   const W = S.cur.w, H = S.cur.h, k = 1 / S.sc;
-  const list = S.areas.filter(a => a.drawingId === S.cur.id && !S.hidden.has(a.result) && a.pts?.length >= 3)
+  const list = S.areas.filter(a => a.drawingId === S.cur.id && !areaHidden(a) && a.pts?.length >= 3)
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   let shapes = '', labels = '';
   for (const a of list) {
-    const c = resColor(a.result), sel = a.id === S.sel;
+    const c = resColor(resMain(a)), sel = a.id === S.sel;
     const P = a.pts.map(p => [p.x * W, p.y * H]);
     shapes += `<polygon points="${P.map(p => p.join(',')).join(' ')}" fill="${c}" fill-opacity="${sel ? .5 : .25}" stroke="${sel ? '#0f172a' : c}" stroke-width="${sel ? 3.5 : 2}" vector-effect="non-scaling-stroke"/>`;
     if (S.labels) {
       const minX = Math.min(...P.map(p => p[0])), minY = Math.min(...P.map(p => p[1])), fs = 12 * k;
-      labels += `<text x="${minX + 3 * k}" y="${minY + fs + 2 * k}" font-size="${fs}" font-weight="700" fill="#0f172a" stroke="#fff" stroke-width="${3 * k}" paint-order="stroke">${esc(shortDate(a.date) + ' ' + (a.inspector || ''))}</text>`;
+      labels += `<text x="${minX + 3 * k}" y="${minY + fs + 2 * k}" font-size="${fs}" font-weight="700" fill="#0f172a" stroke="#fff" stroke-width="${3 * k}" paint-order="stroke">${esc(shortDate(a.date) + ' ' + (a.inspector || '') + (resMain(a) !== 'ok' ? ' ' + resText(a) : ''))}</text>`;
     }
   }
   $('#areasG').innerHTML = shapes + labels;
@@ -793,7 +805,7 @@ function renderLegend() {
   if (!S.cur) return;
   const as = S.areas.filter(a => a.drawingId === S.cur.id);
   $('#legend').innerHTML = Object.entries(RESULTS).map(([k, v]) =>
-    `<button data-k="${k}" class="${S.hidden.has(k) ? 'off' : ''}" style="--c:${v.color}"><span class="sw"></span>${v.label} ${as.filter(a => a.result === k).length}</button>`).join('')
+    `<button data-k="${k}" class="${S.hidden.has(k) ? 'off' : ''}" style="--c:${v.color}"><span class="sw"></span>${v.label} ${as.filter(a => hasRes(a, k)).length}</button>`).join('')
     + (() => { const ps = S.points.filter(q => q.drawingId === S.cur.id); const op = ps.filter(q => q.status !== 'done').length;
       return `<button data-k="__pt" class="pt ${S.hidePoints ? 'off' : ''}">📍 指摘 ${ps.length}（未補修 ${op}）</button>`; })();
 }
@@ -803,7 +815,8 @@ $('#legend').onclick = e => { const b = e.target.closest('button'); if (!b) retu
 
 /* 検査記録フォーム */
 function openAreaForm(area, pts) {
-  const a = area || {date: today(), inspector: S.name, location: S.lastLoc, result: 'ok', count: '', memo: ''};
+  const a = area || {date: today(), inspector: S.name, location: S.lastLoc, results: ['ok'], count: '', memo: ''};
+  const cur0 = resList(a);
   const locs = [...new Set(S.areas.map(x => x.location).filter(Boolean))];
   const insps = [...new Set(S.areas.map(x => x.inspector).filter(Boolean).concat(S.name))];
   openModal(`<h3>${area ? '検査記録' : '検査記録の登録'}<span class="muted small" style="margin-left:8px">${esc(S.cur.name)}</span></h3>
@@ -812,20 +825,28 @@ function openAreaForm(area, pts) {
     <label>検査場所<input id="fLoc" value="${esc(a.location)}" list="locList" placeholder="例：北面 5〜7階 X2〜X4通り"></label>
     <datalist id="locList">${locs.map(l => `<option value="${esc(l)}">`).join('')}</datalist>
     <datalist id="inspList">${insps.map(l => `<option value="${esc(l)}">`).join('')}</datalist>
-    <label style="margin-bottom:0">結果</label>
-    <div class="resSel">${Object.entries(RESULTS).map(([k, v]) => `<button type="button" data-r="${k}" class="${a.result === k ? 'on' : ''}" style="--c:${v.color}">${v.label}</button>`).join('')}</div>
-    <label>不良枚数（浮き・割れ）<input type="number" id="fCount" min="0" inputmode="numeric" value="${esc(a.count)}" placeholder="任意"></label>
+    <label style="margin-bottom:0">結果 <span class="muted small">（複数選択可）</span></label>
+    <div class="resSel">${Object.entries(RESULTS).map(([k, v]) => `<button type="button" data-r="${k}" class="${cur0.includes(k) ? 'on' : ''}" style="--c:${v.color}">${v.label}</button>`).join('')}</div>
+    <label>不良枚数（合計）<input type="number" id="fCount" min="0" inputmode="numeric" value="${esc(a.count)}" placeholder="任意"></label>
     <label>備考<textarea id="fMemo" rows="2" placeholder="任意">${esc(a.memo)}</textarea></label>
     ${area ? `<div class="muted small">登録：${esc(area.createdBy || '')} ${fmtDT(area.createdAt)}${area.updatedAt && area.updatedAt !== area.createdAt ? ` ／ 更新：${esc(area.updatedBy || '')} ${fmtDT(area.updatedAt)}` : ''}</div>` : ''}
     <div class="mbtns">${area ? '<button class="danger" id="fDel">削除</button>' : ''}<button id="fCancel">${area ? '閉じる' : 'キャンセル'}</button><button class="primary" id="fSave">保存</button></div>`);
-  let res = a.result;
-  $$('.resSel button').forEach(b => b.onclick = () => { res = b.dataset.r; $$('.resSel button').forEach(x => x.classList.toggle('on', x === b)); });
+  let sel = new Set(cur0);
+  const paint = () => $$('.resSel button').forEach(x => x.classList.toggle('on', sel.has(x.dataset.r)));
+  $$('.resSel button').forEach(b => b.onclick = () => {
+    const k = b.dataset.r;
+    if (k === 'ok') sel = new Set(['ok']);                 // 異常なしは単独
+    else { sel.delete('ok'); sel.has(k) ? sel.delete(k) : sel.add(k); }
+    paint();
+  });
   $('#fCancel').onclick = () => { closeModal(); resetDraft(); S.sel = null; renderAreas(); };
   $('#fSave').onclick = () => {
     const now = Date.now();
-    const data = {date: $('#fDate').value, inspector: $('#fInsp').value.trim(), location: $('#fLoc').value.trim(), result: res,
+    const data = {date: $('#fDate').value, inspector: $('#fInsp').value.trim(), location: $('#fLoc').value.trim(),
+      results: RES_PRIORITY.filter(k => sel.has(k)), result: RES_PRIORITY.find(k => sel.has(k)) || '',
       count: $('#fCount').value === '' ? '' : Number($('#fCount').value), memo: $('#fMemo').value.trim(), updatedAt: now, updatedBy: S.name};
     if (!data.date || !data.inspector) { toast('検査日と検査者は必須です'); return; }
+    if (!data.results.length) { toast('結果を1つ以上選んでください'); return; }
     const p = area ? store.set('areas', area.id, data)
                    : store.set('areas', uid(), {...data, drawingId: S.cur.id, pts, createdAt: now, createdBy: S.name});
     p.catch(err => toast('保存エラー：' + err.message));
@@ -862,10 +883,10 @@ async function exportImage() {
   const img = await loadImg(src); const W = d.w, H = d.h; const head = Math.round(Math.max(60, W * 0.055));
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H + head; const ctx = cv.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, head, W, H);
-  const list = S.areas.filter(a => a.drawingId === d.id && !S.hidden.has(a.result) && a.pts?.length >= 3).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const list = S.areas.filter(a => a.drawingId === d.id && !areaHidden(a) && a.pts?.length >= 3).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   const fs = Math.max(11, W / 120), lw = Math.max(2, W / 900);
   for (const a of list) {
-    const c = resColor(a.result); ctx.beginPath();
+    const c = resColor(resMain(a)); ctx.beginPath();
     a.pts.forEach((p, i) => { const x = p.x * W, y = head + p.y * H; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath();
     ctx.globalAlpha = .25; ctx.fillStyle = c; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = lw; ctx.strokeStyle = c; ctx.stroke();
   }
@@ -884,7 +905,7 @@ async function exportImage() {
     ctx.font = `bold ${fs}px sans-serif`; ctx.lineJoin = 'round';
     for (const a of list) {
       const x = Math.min(...a.pts.map(p => p.x)) * W + fs * .3, y = head + Math.min(...a.pts.map(p => p.y)) * H + fs * 1.1;
-      const t = shortDate(a.date) + ' ' + (a.inspector || '');
+      const t = shortDate(a.date) + ' ' + (a.inspector || '') + (resMain(a) !== 'ok' ? ' ' + resText(a) : '');
       ctx.lineWidth = fs * .28; ctx.strokeStyle = '#fff'; ctx.strokeText(t, x, y); ctx.fillStyle = '#0f172a'; ctx.fillText(t, x, y);
     }
   }
@@ -893,7 +914,7 @@ async function exportImage() {
   ctx.fillText(`${SITE_NAME}　${d.name}　タイル打診検査状況（${today()} 出力）　指摘 ${ps.length}件（未補修 ${pOpen}）`, head * .3, head * .5);
   let lx = W - head * .3; ctx.font = `${hf * .8}px sans-serif`;
   for (const [k, v] of Object.entries(RESULTS).reverse()) {
-    const t = `${v.label} ${list.filter(a => a.result === k).length}`; const tw = ctx.measureText(t).width;
+    const t = `${v.label} ${list.filter(a => hasRes(a, k)).length}`; const tw = ctx.measureText(t).width;
     lx -= tw; ctx.fillStyle = '#0f172a'; ctx.fillText(t, lx, head * .5); lx -= hf * 1.1;
     ctx.fillStyle = v.color; ctx.fillRect(lx, head * .5 - hf * .4, hf * .8, hf * .8); lx -= hf * .9;
   }
@@ -909,7 +930,7 @@ function fillSelect(sel, items, allLabel) {
 }
 function filteredRecords() {
   const fd = $('#rDraw').value, fr = $('#rRes').value, fi = $('#rInsp').value, f1 = $('#rFrom').value, f2 = $('#rTo').value, q = $('#rQ').value.trim();
-  return S.areas.filter(a => (!fd || a.drawingId === fd) && (!fr || a.result === fr) && (!fi || a.inspector === fi)
+  return S.areas.filter(a => (!fd || a.drawingId === fd) && (!fr || hasRes(a, fr)) && (!fi || a.inspector === fi)
       && (!f1 || (a.date || '') >= f1) && (!f2 || (a.date || '') <= f2)
       && (!q || (a.location || '').includes(q) || (a.memo || '').includes(q)))
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
@@ -920,11 +941,11 @@ function renderRecords() {
   fillSelect($('#rInsp'), [...new Set(S.areas.map(a => a.inspector).filter(Boolean))].map(n => [n, n]), '検査者：すべて');
   const rows = filteredRecords(); const dmap = Object.fromEntries(S.drawings.map(d => [d.id, d]));
   const bad = rows.reduce((s, a) => s + (Number(a.count) || 0), 0);
-  const byRes = Object.entries(RESULTS).map(([k, v]) => `${v.label} ${rows.filter(a => a.result === k).length}`).join(' ／ ');
+  const byRes = Object.entries(RESULTS).map(([k, v]) => `${v.label} ${rows.filter(a => hasRes(a, k)).length}`).join(' ／ ');
   $('#rSum').textContent = `${rows.length}件（${byRes}）　不良枚数 合計 ${bad}枚`;
   $('#rBody').innerHTML = rows.length ? rows.map(a => `<tr data-id="${a.id}" data-d="${a.drawingId}">
     <td>${esc(a.date)}</td><td>${esc(dmap[a.drawingId]?.name || '（削除済）')}</td><td>${esc(a.location)}</td>
-    <td><span class="tag" style="background:${resColor(a.result)}">${esc(resLabel(a.result))}</span></td>
+    <td>${RES_PRIORITY.filter(k => hasRes(a, k)).map(k => `<span class="tag" style="background:${resColor(k)}">${esc(resLabel(k))}</span>`).join(' ')}</td>
     <td>${a.count === '' || a.count == null ? '' : esc(a.count)}</td><td>${esc(a.inspector)}</td><td class="memo">${esc(a.memo)}</td></tr>`).join('')
     : '<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">該当する記録はありません</td></tr>';
 }
@@ -934,7 +955,7 @@ $('#rBody').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr 
 $('#csvBtn').onclick = () => {
   const dmap = Object.fromEntries(S.drawings.map(d => [d.id, d]));
   const head = ['検査日', '図面', '種別', '検査場所', '結果', '不良枚数', '検査者', '備考', '登録者', '登録日時', '最終更新者', '最終更新日時'];
-  const lines = [head, ...filteredRecords().map(a => [a.date, dmap[a.drawingId]?.name, dmap[a.drawingId]?.kind, a.location, resLabel(a.result), a.count, a.inspector, a.memo, a.createdBy, fmtDT(a.createdAt), a.updatedBy, fmtDT(a.updatedAt)])]
+  const lines = [head, ...filteredRecords().map(a => [a.date, dmap[a.drawingId]?.name, dmap[a.drawingId]?.kind, a.location, resText(a), a.count, a.inspector, a.memo, a.createdBy, fmtDT(a.createdAt), a.updatedBy, fmtDT(a.updatedAt)])]
     .map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
   shareOrDownload(new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv'}), `打診検査記録_${SITE_ID}_${today()}.csv`);
 };
