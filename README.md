@@ -77,10 +77,27 @@
 | Firebaseモード（ログイン・共有・ルール） | **未検証**（開発環境からFirebaseに接続できないため）。設定後、最初に実機で以下を確認してください：ログイン／保存／別アカウントでの閲覧／一般ユーザーが承認できないこと |
 | iPhone Safari・Android Chromeでの実機操作 | 未検証（デスクトップのChromiumで確認）。四隅タップの操作感を実機で確認してください |
 
+## 打診検査アプリ（dashin.html）を同じプロジェクトで使う
+
+`dashin.html` はタイル打診検査の記録アプリ（図面上で検査範囲を囲んで共有）。Q-CATと同じFirebaseプロジェクトで動きますが、ログイン方式が違います。
+
+| | Q-CAT（index.html） | 打診検査（dashin.html） |
+|---|---|---|
+| ログイン | メール／パスワード（個人アカウント） | PIN＋お名前（裏で匿名ログイン） |
+| データ | `measurements` `deletions` `admins` | `dashin_sites` `members` `secrets` |
+| 相互の閲覧 | 匿名ログインの人はQ-CATのデータを読めない（ルールで除外） | PINを知らない人は読めない |
+
+初回設定（この順番を守る）：
+1. Firestoreのルールに `firestore.rules`、Storageのルールに `storage.rules` を貼って公開（**匿名ログインを有効にする前に**）
+2. Authentication → ログイン方法 → 「匿名」を有効化
+3. Firestoreに `secrets/pin`（フィールド `value`：6桁以上の文字列）を作成
+4. `dashin.html` 冒頭の `SITE_ID`（現場ごとの英数字）と `SITE_NAME`（現場名）を書き換え
+
 ## ファイル構成
 
 ```
-index.html / style.css       画面
+index.html / style.css       画面（Q-CAT）
+dashin.html                  打診検査アプリ（1ファイル完結）
 js/analysis.js               画像処理（透視補正・色分離・面積比・判定）
 js/app.js                    画面の動作・帳票の生成
 js/store.js                  保存層（端末内 / Firebase）

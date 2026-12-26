@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>タイル打診検査記録</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:#f1f5f9;color:#0f172a;overscroll-behavior:none}
+.hidden{display:none!important}
+button{font:inherit;font-size:15px;border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:10px 14px;cursor:pointer;color:inherit}
+button:disabled{opacity:.5}
+button.primary{background:#1e3a8a;color:#fff;border-color:#1e3a8a;font-weight:600}
+button.danger{color:#b91c1c;border-color:#fecaca;background:#fff5f5}
+input,select,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;margin-top:4px;color:inherit}
+label{display:block;margin:10px 0;font-size:14px;color:#334155}
+.muted{color:#64748b}.small{font-size:12px}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column}
+header.top{background:#1e293b;color:#fff;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px}
+header.top h1{font-size:18px;margin:0;flex:1}
+header.top .site{font-size:12px;opacity:.75;font-weight:400;margin-left:8px}
+header.top button{background:transparent;color:#fff;border-color:#475569}
+.banner{background:#fef3c7;color:#92400e;font-size:13px;padding:6px 16px}
+.tabs{display:flex;background:#fff;border-bottom:1px solid #e2e8f0}
+.tabs button{flex:1;border:0;border-radius:0;padding:14px;border-bottom:3px solid transparent;color:#64748b}
+.tabs button.on{color:#1e3a8a;border-bottom-color:#1e3a8a;font-weight:700}
+.content{flex:1;overflow:auto;padding:16px;-webkit-overflow-scrolling:touch}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.toolbar select,.toolbar input{width:auto;margin:0;min-width:120px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08);position:relative;cursor:pointer}
+.thumb{height:160px;background:#f8fafc;display:flex;align-items:center;justify-content:center;border-bottom:1px solid #e2e8f0}
+.thumb img{max-width:100%;max-height:100%}
+.cinfo{padding:10px 12px}
+.cname{font-weight:700}
+.ckind{font-size:12px;color:#64748b;margin-top:2px}
+.ccnt{font-size:13px;margin-top:6px;min-height:18px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 3px 0 6px;vertical-align:-1px}
+.cedit{position:absolute;top:8px;right:8px;padding:4px 10px;background:rgba(255,255,255,.9)}
+.empty{padding:40px 20px;text-align:center;color:#64748b;background:#fff;border-radius:14px}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:14px}
+th,td{padding:9px 8px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap}
+td.memo{white-space:normal;min-width:160px}
+th{background:#f8fafc;color:#475569;font-weight:600;position:sticky;top:0}
+tbody tr{cursor:pointer}tbody tr:active{background:#eff6ff}
+.tag{display:inline-block;color:#fff;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:600}
+.tablewrap{overflow-x:auto;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.summary{font-size:13px;color:#475569;margin:0 0 8px}
+/* login */
+#login{align-items:center;justify-content:center;background:#1e293b}
+.loginBox{background:#fff;border-radius:18px;padding:28px;width:min(92vw,380px)}
+.loginBox h1{font-size:20px;margin:0 0 4px}
+button.big{width:100%;padding:14px;margin-top:10px;font-size:16px}
+/* viewer */
+.vbar{background:#1e293b;color:#fff;display:flex;align-items:center;gap:8px;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top));flex-wrap:wrap}
+.vbar>button{background:transparent;color:#fff;border-color:#475569;padding:8px 12px}
+.vtitle{flex:1;font-weight:700;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg{display:flex;border:1px solid #475569;border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;color:#cbd5e1;padding:8px 12px}
+.seg button.on{background:#3b82f6;color:#fff;font-weight:700}
+#stage{flex:1;position:relative;overflow:hidden;touch-action:none;background:#cbd5e1;user-select:none;-webkit-user-select:none}
+#stage.draw{cursor:crosshair}
+#inner{position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.2)}
+#planImg{display:block;pointer-events:none;-webkit-user-drag:none}
+#ov{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.draft{fill:rgba(37,99,235,.15);stroke:#2563eb;stroke-width:2.5;stroke-dasharray:7 4}
+.draftline{fill:none;stroke:#2563eb;stroke-width:2.5;stroke-dasharray:7 4}
+.v{fill:#2563eb}.v0{fill:#fff;stroke:#2563eb;stroke-width:3}
+.floatbar{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#fff;border-radius:12px;padding:8px;display:flex;gap:6px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.2);z-index:5;white-space:nowrap}
+.floatbar span{font-size:13px;padding:0 6px}
+.floatbar button{padding:8px 10px}
+.legend{position:absolute;left:10px;bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 90px);z-index:4}
+.legend button{padding:6px 10px;font-size:13px;border-width:2px;border-color:var(--c);background:#fff}
+.legend button.off{opacity:.4;text-decoration:line-through}
+.legend .sw{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:5px}
+.zoomBtns{position:absolute;right:10px;bottom:max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;z-index:4}
+.zoomBtns button{width:48px;height:48px;padding:0;font-size:22px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+.hint{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.85);color:#fff;font-size:13px;padding:8px 14px;border-radius:20px;z-index:4;pointer-events:none;white-space:nowrap}
+/* modal */
+#modal{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;z-index:20;padding:12px}
+.mbox{background:#fff;border-radius:16px;padding:20px;width:min(100%,540px);max-height:92vh;overflow:auto}
+.mbox h3{margin:0 0 6px}
+.mbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.mbtns .danger{margin-right:auto}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2 label{margin:6px 0}
+.resSel{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.resSel button{border:2px solid var(--c);color:var(--c);font-weight:700;padding:10px 12px;flex:1;min-width:88px}
+.resSel button.on{background:var(--c);color:#fff}
+.menuList button{display:block;width:100%;text-align:left;margin:6px 0;padding:14px}
+hr{border:0;border-top:1px solid #e2e8f0;margin:16px 0}
+#toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(20px);background:#0f172a;color:#fff;padding:10px 18px;border-radius:20px;font-size:14px;opacity:0;transition:.25s;z-index:30;pointer-events:none;max-width:90vw}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<!-- ログイン -->
+<div id="login" class="screen hidden">
+  <div class="loginBox">
+    <h1>タイル打診検査記録</h1>
+    <div class="muted" id="lSite"></div>
+    <label>PINコード<input id="lPin" type="password" inputmode="numeric" autocomplete="off"></label>
+    <label>お名前（検査者）<input id="lName" placeholder="例：岩田"></label>
+    <button class="primary big" id="lGo">はじめる</button>
+    <div class="muted small" id="lHint" style="margin-top:10px"></div>
+  </div>
+</div>
+
+<!-- ホーム -->
+<div id="home" class="screen hidden">
+  <header class="top">
+    <h1>タイル打診検査記録<span class="site" id="hSite"></span></h1>
+    <a href="./" style="color:#fff;font-size:12px;border:1px solid #475569;border-radius:14px;padding:4px 10px;text-decoration:none">Q-CAT ›</a>
+    <span id="hUser" class="small"></span>
+    <button id="hSettings">設定</button>
+  </header>
+  <div class="banner hidden" id="demoBanner">デモモード：データはこの端末だけに保存されます（共有するにはFirebase設定が必要）</div>
+  <div class="tabs">
+    <button data-tab="tDraw" class="on">図面</button>
+    <button data-tab="tRec">検査記録一覧</button>
+  </div>
+  <div class="content" id="tDraw">
+    <div class="toolbar"><button class="primary" id="addDrawing">＋ 図面を登録</button><span class="muted small">立面図・平面図・断面図（画像 / PDF）</span></div>
+    <div class="grid" id="drawGrid"></div>
+  </div>
+  <div class="content hidden" id="tRec">
+    <div class="toolbar">
+      <select id="rDraw"></select>
+      <select id="rRes"></select>
+      <select id="rInsp"></select>
+      <input id="rFrom" type="date" title="検査日（から）">
+      <input id="rTo" type="date" title="検査日（まで）">
+      <input id="rQ" placeholder="場所・備考で検索" style="min-width:160px">
+      <button id="csvBtn">CSV出力</button>
+    </div>
+    <p class="summary" id="rSum"></p>
+    <div class="tablewrap"><table><thead><tr><th>検査日</th><th>図面</th><th>検査場所</th><th>結果</th><th>不良枚数</th><th>検査者</th><th>備考</th></tr></thead><tbody id="rBody"></tbody></table></div>
+  </div>
+</div>
+
+<!-- 図面ビューア -->
+<div id="viewer" class="screen hidden">
+  <div class="vbar">
+    <button id="vBack">‹ 戻る</button>
+    <div class="vtitle" id="vTitle"></div>
+    <div class="seg" id="modeSeg">
+      <button data-mode="view" class="on">✋ 移動・確認</button>
+      <button data-mode="rect">▭ 四角で囲む</button>
+      <button data-mode="poly">⬠ 多角形で囲む</button>
+    </div>
+    <button id="vMore">⋯</button>
+  </div>
+  <div id="stage">
+    <div id="inner"><img id="planImg" alt=""><svg id="ov" xmlns="http://www.w3.org/2000/svg"><g id="areasG"></g><g id="draftG"></g></svg></div>
+    <div class="floatbar hidden" id="polyBar"><span id="polyMsg"></span><button id="polyUndo">1点戻す</button><button id="polyCancel">やり直し</button><button class="primary" id="polyDone">確定</button></div>
+    <div class="hint hidden" id="hint"></div>
+    <div class="legend" id="legend"></div>
+    <div class="zoomBtns"><button id="zIn">＋</button><button id="zOut">－</button><button id="zFit" title="全体表示">⤢</button></div>
+  </div>
+</div>
+
+<div id="modal" class="hidden"><div class="mbox" id="modalBody"></div></div>
+<div id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* ================================================================
+   ■ 設定（ここだけ書き換え）
+   FIREBASE_CONFIG を null のままにすると「デモモード」（端末内保存）で動きます。
+   鳥かご表アプリ等と同じFirebaseプロジェクトに相乗りしてOK（コレクション名 dashin_sites で分離）。
+================================================================ */
+const FIREBASE_CONFIG = {   // Q-CATと同じプロジェクト（js/firebase-config.js と同じ値）
+  apiKey: "AIzaSyAdRX3YutkIGf1tqDSocTn2r6DMltnfuTA",
+  authDomain: "qcat-check.firebaseapp.com",
+  projectId: "qcat-check",
+  storageBucket: "qcat-check.firebasestorage.app",
+  messagingSenderId: "701191269615",
+  appId: "1:701191269615:web:ced1ffacb0ecc4e0447f1a"
+};
+/* 例：
+const FIREBASE_CONFIG = {
+  apiKey: "xxxx",
+  authDomain: "xxxx.firebaseapp.com",
+  projectId: "xxxx",
+  storageBucket: "xxxx.appspot.com",
+  messagingSenderId: "xxxx",
+  appId: "xxxx"
+};
+*/
+const SITE_ID   = 'genba01';      // 現場ごとに変える（英数字）。別現場は別IDでデータが分かれます
+const SITE_NAME = '京王多摩川B棟新築工事';  // 画面表示用
+const DEFAULT_PIN = '123456';      // デモモード専用の初期PIN
+/* 【Lv1セキュリティ】Firebase利用時のPINはアプリ内ではなくFirestoreの secrets/pin { value: "6桁以上" } に保存し、
+   ルールで照合します。初回はFirebaseコンソールで secrets/pin を手動作成してください（手順は同梱の手順書参照）。 */
+
+/* ================================================================ */
+const RESULTS = {
+  ok:   {label:'異常なし',   color:'#16a34a'},
+  uki:  {label:'浮き',       color:'#f59e0b'},
+  ware: {label:'割れ',       color:'#dc2626'},
+  both: {label:'浮き・割れ', color:'#9333ea'},
+  re:   {label:'要再検査',   color:'#2563eb'}
+};
+const KINDS = ['立面図','平面図','断面図','展開図','その他'];
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pad = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const fmtDT = t => { if (!t) return ''; const d = new Date(t); return `${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const shortDate = s => s ? s.slice(5).replace('-', '/') : '';
+const resLabel = k => (RESULTS[k] || {}).label || k || '';
+const resColor = k => (RESULTS[k] || {}).color || '#64748b';
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2400); }
+function openModal(html) { $('#modalBody').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function closeModal() { $('#modal').classList.add('hidden'); $('#modalBody').innerHTML = ''; }
+function show(id) { $$('.screen').forEach(s => s.classList.toggle('hidden', s.id !== id)); }
+function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('画像を読み込めません')); i.src = src; }); }
+
+/* ---------------- データ保存層 ---------------- */
+function makeFirestoreStore() {
+  // Q-CATと同じサイト上で動くため、ログイン状態が混ざらないよう別名のアプリとして初期化する
+  const fbApp = firebase.initializeApp(FIREBASE_CONFIG, 'dashin');
+  const db = fbApp.firestore();
+  db.enablePersistence({synchronizeTabs: true}).catch(() => {}); // 電波の弱い現場でも閲覧・入力できるように
+  const auth = fbApp.auth();
+  const base = db.collection('dashin_sites').doc(SITE_ID);
+  const c = n => base.collection(n);
+  const firstUser = new Promise(res => { const off = auth.onAuthStateChanged(u => { off(); res(u); }); });
+  const writeMember = (uid, pin, name) => db.collection('members').doc(uid).set({pin, name, app: 'dashin', joinedAt: Date.now()});
+  return {
+    mode: 'cloud',
+    currentUser() { return auth.currentUser ? Promise.resolve(auth.currentUser) : firstUser; },
+    async join(pin, name) {           // 匿名ログイン→members/{uid}にPINを書く。ルールがPIN不一致なら拒否する
+      let u = await this.currentUser();
+      if (!u) u = (await auth.signInAnonymously()).user;
+      try { await writeMember(u.uid, pin, name); return true; }
+      catch (e) { if (e.code === 'permission-denied') return false; throw e; }
+    },
+    async verify() {                  // PIN照合済みか（ルールで守られた場所を読めるか）
+      try { await c('meta').doc('check').get({source: 'server'}); return true; }
+      catch (e) { if (e.code === 'permission-denied') return false; if (e.code === 'unavailable') return true; throw e; }
+    },
+    async changePin(oldPin, newPin) {
+      if (!(await this.join(oldPin, S.name))) return 'old';
+      await db.collection('secrets').doc('pin').set({value: newPin, updatedAt: Date.now(), updatedBy: S.name});
+      await writeMember(auth.currentUser.uid, newPin, S.name);
+      return 'ok';
+    },
+    logout() { return auth.signOut(); },
+    watch(col, cb) { return c(col).onSnapshot(s => cb(s.docs.map(d => ({id: d.id, ...d.data()}))), e => { console.error(e); if (e.code === 'permission-denied') lockOut(); else toast('同期エラー：' + e.message); }); },
+    async get(col, id) { const d = await c(col).doc(id).get(); return d.exists ? {id: d.id, ...d.data()} : null; },
+    set(col, id, data) { return c(col).doc(id).set(data, {merge: true}); },
+    del(col, id) { return c(col).doc(id).delete(); }
+  };
+}
+function makeLocalStore() {
+  const key = col => `dashin_local_${SITE_ID}_${col}`;
+  const listeners = {};
+  const read = col => { try { return JSON.parse(localStorage.getItem(key(col)) || '{}'); } catch (e) { return {}; } };
+  const write = (col, obj) => { localStorage.setItem(key(col), JSON.stringify(obj)); (listeners[col] || []).forEach(f => f()); };
+  const list = col => Object.entries(read(col)).map(([id, v]) => ({id, ...v}));
+  const lpin = () => localStorage.getItem(`dashin_local_${SITE_ID}_pin`) || DEFAULT_PIN;
+  const okKey = `dashin_local_${SITE_ID}_ok`;
+  return {
+    mode: 'local',
+    currentUser() { return Promise.resolve(localStorage.getItem(okKey) === lpin() ? {} : null); },
+    async join(pin) { if (pin !== lpin()) return false; localStorage.setItem(okKey, pin); return true; },
+    async verify() { return localStorage.getItem(okKey) === lpin(); },
+    async changePin(oldPin, newPin) { if (oldPin !== lpin()) return 'old'; localStorage.setItem(`dashin_local_${SITE_ID}_pin`, newPin); localStorage.setItem(okKey, newPin); return 'ok'; },
+    async logout() { localStorage.removeItem(okKey); },
+    hint() { return `デモモード：PINは ${lpin()}`; },
+    watch(col, cb) { const f = () => cb(list(col)); (listeners[col] = listeners[col] || []).push(f); setTimeout(f, 0); return () => { listeners[col] = listeners[col].filter(x => x !== f); }; },
+    async get(col, id) { const o = read(col); return o[id] ? {id, ...o[id]} : null; },
+    async set(col, id, data) { const o = read(col); o[id] = {...(o[id] || {}), ...data}; write(col, o); },
+    async del(col, id) { const o = read(col); delete o[id]; write(col, o); }
+  };
+}
+
+/* ---------------- 状態 ---------------- */
+const S = {
+  name: localStorage.getItem('dashin_name') || '',
+  drawings: [], areas: [], cur: null,
+  mode: 'view', tx: 0, ty: 0, sc: 1, fitS: 1, minS: .1, maxS: 10,
+  draft: null, sel: null, hidden: new Set(), labels: true, lastLoc: ''
+};
+let store;
+const imgCache = {};
+
+/* ---------------- 起動・ログイン ---------------- */
+async function init() {
+  try {
+    store = (FIREBASE_CONFIG && window.firebase) ? makeFirestoreStore() : makeLocalStore();
+  } catch (e) { alert('Firebase初期化に失敗：' + e.message); store = makeLocalStore(); }
+  $('#lSite').textContent = SITE_NAME;
+  $('#hSite').textContent = SITE_NAME;
+  $('#demoBanner').classList.toggle('hidden', store.mode !== 'local');
+  $('#lHint').textContent = store.hint ? store.hint() : 'PINは現場の管理者に確認してください';
+  $('#lName').value = S.name;
+  let ok = false;
+  try { ok = !!S.name && !!(await store.currentUser()) && await store.verify(); } catch (e) { toast('接続エラー：' + e.message); }
+  ok ? startApp() : show('login');
+}
+$('#lGo').onclick = async () => {
+  const pin = $('#lPin').value.trim(), name = $('#lName').value.trim();
+  if (!pin) { toast('PINを入力してください'); return; }
+  if (!name) { toast('お名前を入力してください'); return; }
+  const btn = $('#lGo'); btn.disabled = true;
+  try {
+    if (!(await store.join(pin, name))) { toast('PINが違います'); return; }
+    S.name = name; localStorage.setItem('dashin_name', name); $('#lPin').value = '';
+    startApp();
+  } catch (e) { toast('ログインに失敗：' + e.message + '（電波を確認）'); }
+  finally { btn.disabled = false; }
+};
+$('#lPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('#lName').focus(); });
+
+let started = false, unsubs = [];
+function lockOut() {                 // PINが変更された・権限が外れた場合
+  if (!started) return; started = false;
+  unsubs.forEach(f => { try { f(); } catch (e) {} }); unsubs = [];
+  S.cur = null; closeModal(); show('login'); toast('PINが変更されました。新しいPINを入力してください');
+}
+function startApp() {
+  show('home'); $('#hUser').textContent = S.name + ' さん';
+  if (started) return; started = true;
+  unsubs.push(store.watch('drawings', list => {
+    S.drawings = list; renderDrawings(); renderRecords();
+    if (S.cur) { const d = list.find(x => x.id === S.cur.id); if (!d) { S.cur = null; show('home'); toast('この図面は削除されました'); } else { S.cur = d; $('#vTitle').textContent = `${d.name}（${d.kind}）`; } }
+  }));
+  unsubs.push(store.watch('areas', list => {
+    S.areas = list; renderDrawings(); renderRecords();
+    if (S.cur) { renderAreas(); renderLegend(); }
+  }));
+}
+
+/* ---------------- ホーム：タブ ---------------- */
+$$('.tabs button').forEach(b => b.onclick = () => {
+  $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  ['tDraw', 'tRec'].forEach(id => $('#' + id).classList.toggle('hidden', id !== b.dataset.tab));
+  if (b.dataset.tab === 'tRec') renderRecords();
+});
+
+/* ---------------- 図面一覧 ---------------- */
+function sortedDrawings() { return [...S.drawings].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); }
+function renderDrawings() {
+  const g = $('#drawGrid'); const ds = sortedDrawings();
+  if (!ds.length) { g.innerHTML = '<div class="empty">まだ図面がありません。<br>「＋ 図面を登録」から立面図などの画像・PDFを登録してください。</div>'; return; }
+  g.innerHTML = ds.map(d => {
+    const as = S.areas.filter(a => a.drawingId === d.id);
+    const cnt = Object.keys(RESULTS).map(k => { const n = as.filter(a => a.result === k).length; return n ? `<span class="dot" style="background:${RESULTS[k].color}"></span>${RESULTS[k].label} ${n}` : ''; }).join('');
+    const last = as.reduce((m, a) => (a.date || '') > m ? a.date : m, '');
+    return `<div class="card" data-id="${d.id}"><div class="thumb">${d.thumb ? `<img src="${d.thumb}" alt="">` : ''}</div>
+      <div class="cinfo"><div class="cname">${esc(d.name)}</div><div class="ckind">${esc(d.kind)} ・ 検査 ${as.length}箇所${last ? ' ・ 最終 ' + last : ''}</div><div class="ccnt">${cnt || '<span class="muted small">未検査</span>'}</div></div>
+      <button class="cedit" data-edit="${d.id}">⋯</button></div>`;
+  }).join('');
+}
+$('#drawGrid').onclick = e => {
+  const ed = e.target.closest('[data-edit]'); if (ed) { e.stopPropagation(); editDrawingModal(ed.dataset.edit); return; }
+  const c = e.target.closest('.card'); if (c) openDrawing(c.dataset.id);
+};
+
+/* ---------------- 図面登録 ---------------- */
+const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+let pdfReady = null;
+function loadPdfJs() {
+  if (pdfReady) return pdfReady;
+  pdfReady = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; res(); };
+    s.onerror = () => { pdfReady = null; rej(new Error('PDF読込ライブラリを取得できません')); };
+    document.head.appendChild(s);
+  });
+  return pdfReady;
+}
+async function fileToCanvas(file, page) {
+  if (isPdf(file)) {
+    await loadPdfJs();
+    const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise;
+    const p = await pdf.getPage(clamp(page || 1, 1, pdf.numPages));
+    const v1 = p.getViewport({scale: 1});
+    const vp = p.getViewport({scale: 3200 / Math.max(v1.width, v1.height)});
+    const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    await p.render({canvasContext: ctx, viewport: vp}).promise;
+    return cv;
+  }
+  const url = URL.createObjectURL(file);
+  try { return await loadImg(url); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+function compress(src, maxSide, limit) {
+  const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
+  let side = maxSide;
+  for (let i = 0; i < 14; i++) {
+    const r = Math.min(1, side / Math.max(sw, sh));
+    const w = Math.round(sw * r), h = Math.round(sh * r);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+    ctx.imageSmoothingQuality = 'high'; ctx.drawImage(src, 0, 0, w, h);
+    for (const q of [0.85, 0.75, 0.65]) { const d = cv.toDataURL('image/jpeg', q); if (d.length <= limit) return {data: d, w, h}; }
+    side *= 0.85;
+  }
+  throw new Error('画像を圧縮できませんでした');
+}
+function guessKind(name) { for (const k of ['立面', '平面', '断面', '展開']) if (name.includes(k)) return k + '図'; return '立面図'; }
+$('#addDrawing').onclick = () => {
+  openModal(`<h3>図面を登録</h3>
+    <label>ファイル（画像 または PDF）<input type="file" id="upFile" accept="image/*,application/pdf,.pdf"></label>
+    <div id="pdfPageRow" class="hidden"><label>PDFのページ番号 <span id="pdfPages"></span><input type="number" id="upPage" min="1" value="1" inputmode="numeric"></label></div>
+    <label>図面名<input id="upName" placeholder="例：北面立面図"></label>
+    <label>種別<select id="upKind">${KINDS.map(k => `<option>${k}</option>`).join('')}</select></label>
+    <div class="muted small">※ 1枚あたり約1MBまでに自動圧縮します。線が潰れる場合は範囲を絞った図面（1面ずつ）での登録がおすすめです。</div>
+    <div id="upMsg" class="muted small" style="margin-top:8px"></div>
+    <div class="mbtns"><button id="upCancel">キャンセル</button><button class="primary" id="upGo">登録</button></div>`);
+  $('#upCancel').onclick = closeModal;
+  $('#upFile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    if (!$('#upName').value) { $('#upName').value = f.name.replace(/\.[^.]+$/, ''); }
+    $('#upKind').value = guessKind($('#upName').value);
+    if (isPdf(f)) {
+      try { await loadPdfJs(); const pdf = await pdfjsLib.getDocument({data: await f.arrayBuffer()}).promise;
+        $('#pdfPages').textContent = `（全${pdf.numPages}ページ）`; $('#upPage').max = pdf.numPages; $('#pdfPageRow').classList.toggle('hidden', pdf.numPages < 2);
+      } catch (err) { toast(err.message); }
+    } else $('#pdfPageRow').classList.add('hidden');
+  };
+  $('#upName').oninput = () => { $('#upKind').value = guessKind($('#upName').value); };
+  $('#upGo').onclick = async () => {
+    const f = $('#upFile').files[0], name = $('#upName').value.trim();
+    if (!f) { toast('ファイルを選択してください'); return; }
+    if (!name) { toast('図面名を入力してください'); return; }
+    const btn = $('#upGo'); btn.disabled = true; $('#upMsg').textContent = '変換中…';
+    try {
+      const src = await fileToCanvas(f, Number($('#upPage')?.value || 1));
+      const main = compress(src, 3000, 980000);
+      const th = compress(src, 400, 80000);
+      const id = uid();
+      $('#upMsg').textContent = `アップロード中…（${Math.round(main.data.length / 1024)}KB）`;
+      await store.set('drawing_imgs', id, {data: main.data});
+      await store.set('drawings', id, {name, kind: $('#upKind').value, w: main.w, h: main.h, thumb: th.data, createdAt: Date.now(), createdBy: S.name});
+      imgCache[id] = main.data;
+      closeModal(); toast('図面を登録しました');
+    } catch (err) {
+      console.error(err); btn.disabled = false;
+      $('#upMsg').textContent = '登録に失敗：' + (/quota/i.test(err.message) ? '端末の保存容量が不足（デモモードの上限）' : err.message);
+    }
+  };
+};
+function editDrawingModal(id) {
+  const d = S.drawings.find(x => x.id === id); if (!d) return;
+  const n = S.areas.filter(a => a.drawingId === id).length;
+  openModal(`<h3>図面の編集</h3>
+    <label>図面名<input id="edName" value="${esc(d.name)}"></label>
+    <label>種別<select id="edKind">${KINDS.map(k => `<option ${k === d.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+    <div class="muted small">登録：${esc(d.createdBy || '')} ${fmtDT(d.createdAt)} ／ 検査記録 ${n}件</div>
+    <div class="mbtns"><button class="danger" id="edDel">図面を削除</button><button id="edCancel">キャンセル</button><button class="primary" id="edSave">保存</button></div>`);
+  $('#edCancel').onclick = closeModal;
+  $('#edSave').onclick = async () => { const name = $('#edName').value.trim(); if (!name) return; await store.set('drawings', id, {name, kind: $('#edKind').value}); closeModal(); toast('保存しました'); };
+  $('#edDel').onclick = async () => {
+    if (!confirm(`「${d.name}」と、この図面の検査記録 ${n}件 を削除します。元に戻せません。よろしいですか？`)) return;
+    for (const a of S.areas.filter(a => a.drawingId === id)) await store.del('areas', a.id);
+    await store.del('drawing_imgs', id); await store.del('drawings', id);
+    closeModal(); toast('削除しました');
+  };
+}
+
+/* ---------------- 図面ビューア ---------------- */
+const stage = $('#stage'), inner = $('#inner'), ov = $('#ov'), planImg = $('#planImg');
+async function openDrawing(id, focusId) {
+  const d = S.drawings.find(x => x.id === id); if (!d) return;
+  S.cur = d; S.sel = focusId || null; setMode('view');
+  show('viewer'); $('#vTitle').textContent = `${d.name}（${d.kind}）`;
+  inner.style.width = d.w + 'px'; inner.style.height = d.h + 'px';
+  planImg.style.width = d.w + 'px'; planImg.style.height = d.h + 'px';
+  ov.setAttribute('viewBox', `0 0 ${d.w} ${d.h}`); ov.setAttribute('width', d.w); ov.setAttribute('height', d.h);
+  planImg.src = imgCache[id] || d.thumb || '';
+  fit(); renderLegend(); renderAreas();
+  if (focusId) focusArea(focusId);
+  if (!imgCache[id]) {
+    try { const r = await store.get('drawing_imgs', id); imgCache[id] = r?.data || ''; if (S.cur?.id === id && imgCache[id]) planImg.src = imgCache[id]; }
+    catch (e) { toast('図面画像の取得に失敗しました'); }
+  }
+}
+$('#vBack').onclick = () => { S.cur = null; S.draft = null; show('home'); };
+function fit() {
+  const r = stage.getBoundingClientRect(), d = S.cur; if (!d || !r.width) return;
+  const s = Math.min(r.width / d.w, r.height / d.h) * 0.94;
+  S.fitS = s; S.minS = s * 0.5; S.maxS = Math.max(s * 16, 3);
+  S.sc = s; S.tx = (r.width - d.w * s) / 2; S.ty = (r.height - d.h * s) / 2; applyT();
+}
+let rafP = false;
+function applyT() {
+  inner.style.transform = `translate(${S.tx}px,${S.ty}px) scale(${S.sc})`;
+  if (!rafP) { rafP = true; requestAnimationFrame(() => { rafP = false; renderAreas(); renderDraft(); }); }
+}
+function zoomAt(cx, cy, ns) {
+  ns = clamp(ns, S.minS, S.maxS); const r = stage.getBoundingClientRect();
+  const ix = (cx - r.left - S.tx) / S.sc, iy = (cy - r.top - S.ty) / S.sc;
+  S.sc = ns; S.tx = cx - r.left - ix * ns; S.ty = cy - r.top - iy * ns; applyT();
+}
+function zoomCenter(f) { const r = stage.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, S.sc * f); }
+$('#zIn').onclick = () => zoomCenter(1.5); $('#zOut').onclick = () => zoomCenter(1 / 1.5); $('#zFit').onclick = fit;
+window.addEventListener('resize', () => { if (S.cur) applyT(); });
+function toImg(cx, cy) {
+  const r = stage.getBoundingClientRect();
+  return {x: clamp((cx - r.left - S.tx) / S.sc, 0, S.cur.w), y: clamp((cy - r.top - S.ty) / S.sc, 0, S.cur.h)};
+}
+function focusArea(id) {
+  const a = S.areas.find(x => x.id === id); if (!a || !S.cur) return;
+  const xs = a.pts.map(p => p.x * S.cur.w), ys = a.pts.map(p => p.y * S.cur.h);
+  const x1 = Math.min(...xs), x2 = Math.max(...xs), y1 = Math.min(...ys), y2 = Math.max(...ys);
+  const r = stage.getBoundingClientRect();
+  const s = clamp(Math.min(r.width / ((x2 - x1) * 3 || 1), r.height / ((y2 - y1) * 3 || 1)), S.fitS, S.maxS);
+  S.sc = s; S.tx = r.width / 2 - (x1 + x2) / 2 * s; S.ty = r.height / 2 - (y1 + y2) / 2 * s; S.sel = id; applyT();
+}
+
+/* 描画モード */
+function setMode(m) {
+  S.mode = m;
+  $$('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  stage.classList.toggle('draw', m !== 'view');
+  S.draft = m === 'poly' ? {type: 'poly', pts: []} : null;
+  $('#polyBar').classList.toggle('hidden', m !== 'poly');
+  updatePolyMsg(); renderDraft();
+  if (m === 'rect') showHint('検査範囲をドラッグして囲む（2本指で拡大・移動）');
+  else if (m === 'view') showHint('囲み範囲をタップすると記録を確認・編集できます');
+  else hideHint();
+}
+$$('#modeSeg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+function showHint(t) { const h = $('#hint'); h.textContent = t; h.classList.remove('hidden'); clearTimeout(h._t); h._t = setTimeout(hideHint, 3000); }
+function hideHint() { $('#hint').classList.add('hidden'); }
+function updatePolyMsg() { if (S.mode === 'poly') $('#polyMsg').textContent = `頂点をタップ（${S.draft?.pts.length || 0}点）・始点タップで確定`; }
+$('#polyUndo').onclick = () => { if (S.draft?.pts.length) { S.draft.pts.pop(); renderDraft(); updatePolyMsg(); } };
+$('#polyCancel').onclick = () => { S.draft = {type: 'poly', pts: []}; renderDraft(); updatePolyMsg(); };
+$('#polyDone').onclick = () => finishDraft();
+function resetDraft() { S.draft = S.mode === 'poly' ? {type: 'poly', pts: []} : null; renderDraft(); updatePolyMsg(); }
+
+function draftPts() {
+  const d = S.draft; if (!d) return [];
+  if (d.type === 'rect') {
+    const x1 = Math.min(d.a.x, d.b.x), x2 = Math.max(d.a.x, d.b.x), y1 = Math.min(d.a.y, d.b.y), y2 = Math.max(d.a.y, d.b.y);
+    return [{x: x1, y: y1}, {x: x2, y: y1}, {x: x2, y: y2}, {x: x1, y: y2}];
+  }
+  return d.pts;
+}
+function renderDraft() {
+  const g = $('#draftG'); const P = draftPts();
+  if (!S.draft || !P.length) { g.innerHTML = ''; return; }
+  const k = 1 / S.sc; const ps = P.map(p => p.x + ',' + p.y).join(' ');
+  let h = '';
+  if (S.draft.type === 'rect' || P.length >= 3) h += `<polygon points="${ps}" class="draft" vector-effect="non-scaling-stroke"/>`;
+  else if (P.length === 2) h += `<polyline points="${ps}" class="draftline" vector-effect="non-scaling-stroke"/>`;
+  if (S.draft.type === 'poly') h += P.map((p, i) => `<circle cx="${p.x}" cy="${p.y}" r="${(i === 0 ? 10 : 6) * k}" class="${i === 0 ? 'v0' : 'v'}" ${i === 0 ? `stroke-width="${3 * k}"` : ''}/>`).join('');
+  g.innerHTML = h;
+}
+function finishDraft() {
+  const P = draftPts();
+  if (S.draft?.type === 'poly' && P.length < 3) { toast('3点以上タップしてください'); return; }
+  const W = S.cur.w, H = S.cur.h;
+  const pts = P.map(p => ({x: +(p.x / W).toFixed(5), y: +(p.y / H).toFixed(5)}));
+  openAreaForm(null, pts);
+}
+
+/* ジェスチャ（1本指：移動/囲む、2本指：拡大縮小） */
+const ptrs = new Map(); let gesture = null;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('.floatbar,.legend,.zoomBtns')) return;
+  stage.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (ptrs.size === 1) {
+    gesture = {type: 'one', sx: e.clientX, sy: e.clientY, tx: S.tx, ty: S.ty, moved: false};
+    if (S.mode === 'rect') { const p = toImg(e.clientX, e.clientY); S.draft = {type: 'rect', a: p, b: p}; }
+  } else if (ptrs.size === 2) {
+    if (S.mode === 'rect') { S.draft = null; renderDraft(); }
+    const [p1, p2] = [...ptrs.values()];
+    gesture = {type: 'pinch', d: dist(p1, p2) || 1, mx: (p1.x + p2.x) / 2, my: (p1.y + p2.y) / 2, sc: S.sc, tx: S.tx, ty: S.ty};
+  }
+});
+stage.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (!gesture) return;
+  if (gesture.type === 'one') {
+    const dx = e.clientX - gesture.sx, dy = e.clientY - gesture.sy;
+    if (Math.hypot(dx, dy) > 7) gesture.moved = true;
+    if (S.mode === 'rect' && S.draft) { S.draft.b = toImg(e.clientX, e.clientY); renderDraft(); }
+    else { S.tx = gesture.tx + dx; S.ty = gesture.ty + dy; applyT(); }
+  } else if (gesture.type === 'pinch' && ptrs.size >= 2) {
+    const [p1, p2] = [...ptrs.values()];
+    const ns = clamp(gesture.sc * dist(p1, p2) / gesture.d, S.minS, S.maxS);
+    const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2, r = stage.getBoundingClientRect();
+    const ix = (gesture.mx - r.left - gesture.tx) / gesture.sc, iy = (gesture.my - r.top - gesture.ty) / gesture.sc;
+    S.sc = ns; S.tx = mx - r.left - ix * ns; S.ty = my - r.top - iy * ns; applyT();
+  }
+});
+function endPtr(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (!gesture) return;
+  if (gesture.type === 'one' && ptrs.size === 0) {
+    if (S.mode === 'rect' && S.draft) {
+      const P = draftPts(); const wpx = (P[1].x - P[0].x) * S.sc, hpx = (P[2].y - P[1].y) * S.sc;
+      if (wpx > 12 && hpx > 12) finishDraft();
+      else { S.draft = null; renderDraft(); tapAt(e.clientX, e.clientY); }
+    } else if (!gesture.moved) tapAt(e.clientX, e.clientY);
+    gesture = null;
+  } else if (gesture.type === 'pinch') {
+    if (ptrs.size === 1) { const [p] = [...ptrs.values()]; gesture = {type: 'one', sx: p.x, sy: p.y, tx: S.tx, ty: S.ty, moved: true}; }
+    else if (ptrs.size === 0) gesture = null;
+  }
+}
+stage.addEventListener('pointerup', endPtr);
+stage.addEventListener('pointercancel', endPtr);
+stage.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, S.sc * Math.exp(-e.deltaY * 0.0015)); }, {passive: false});
+
+function polyArea(P) { let s = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) s += (P[j].x + P[i].x) * (P[j].y - P[i].y); return Math.abs(s / 2); }
+function inPoly(p, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { if (((P[i].y > p.y) !== (P[j].y > p.y)) && (p.x < (P[j].x - P[i].x) * (p.y - P[i].y) / (P[j].y - P[i].y) + P[i].x)) c = !c; } return c; }
+function tapAt(cx, cy) {
+  const p = toImg(cx, cy);
+  if (S.mode === 'poly') {
+    const P = S.draft.pts;
+    if (P.length >= 3 && Math.hypot((P[0].x - p.x) * S.sc, (P[0].y - p.y) * S.sc) < 20) { finishDraft(); return; }
+    P.push(p); renderDraft(); updatePolyMsg(); return;
+  }
+  const n = {x: p.x / S.cur.w, y: p.y / S.cur.h};
+  const hits = S.areas.filter(a => a.drawingId === S.cur.id && !S.hidden.has(a.result) && a.pts?.length >= 3 && inPoly(n, a.pts));
+  if (!hits.length) { if (S.sel) { S.sel = null; renderAreas(); } return; }
+  hits.sort((a, b) => polyArea(a.pts) - polyArea(b.pts));
+  S.sel = hits[0].id; renderAreas(); openAreaForm(hits[0]);
+}
+
+/* 囲み範囲の表示 */
+function renderAreas() {
+  if (!S.cur) return;
+  const W = S.cur.w, H = S.cur.h, k = 1 / S.sc;
+  const list = S.areas.filter(a => a.drawingId === S.cur.id && !S.hidden.has(a.result) && a.pts?.length >= 3)
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  let shapes = '', labels = '';
+  for (const a of list) {
+    const c = resColor(a.result), sel = a.id === S.sel;
+    const P = a.pts.map(p => [p.x * W, p.y * H]);
+    shapes += `<polygon points="${P.map(p => p.join(',')).join(' ')}" fill="${c}" fill-opacity="${sel ? .5 : .25}" stroke="${sel ? '#0f172a' : c}" stroke-width="${sel ? 3.5 : 2}" vector-effect="non-scaling-stroke"/>`;
+    if (S.labels) {
+      const minX = Math.min(...P.map(p => p[0])), minY = Math.min(...P.map(p => p[1])), fs = 12 * k;
+      labels += `<text x="${minX + 3 * k}" y="${minY + fs + 2 * k}" font-size="${fs}" font-weight="700" fill="#0f172a" stroke="#fff" stroke-width="${3 * k}" paint-order="stroke">${esc(shortDate(a.date) + ' ' + (a.inspector || ''))}</text>`;
+    }
+  }
+  $('#areasG').innerHTML = shapes + labels;
+}
+function renderLegend() {
+  if (!S.cur) return;
+  const as = S.areas.filter(a => a.drawingId === S.cur.id);
+  $('#legend').innerHTML = Object.entries(RESULTS).map(([k, v]) =>
+    `<button data-k="${k}" class="${S.hidden.has(k) ? 'off' : ''}" style="--c:${v.color}"><span class="sw"></span>${v.label} ${as.filter(a => a.result === k).length}</button>`).join('');
+}
+$('#legend').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k; S.hidden.has(k) ? S.hidden.delete(k) : S.hidden.add(k); renderLegend(); renderAreas(); };
+
+/* 検査記録フォーム */
+function openAreaForm(area, pts) {
+  const a = area || {date: today(), inspector: S.name, location: S.lastLoc, result: 'ok', count: '', memo: ''};
+  const locs = [...new Set(S.areas.map(x => x.location).filter(Boolean))];
+  const insps = [...new Set(S.areas.map(x => x.inspector).filter(Boolean).concat(S.name))];
+  openModal(`<h3>${area ? '検査記録' : '検査記録の登録'}<span class="muted small" style="margin-left:8px">${esc(S.cur.name)}</span></h3>
+    <div class="grid2"><label>検査日<input type="date" id="fDate" value="${esc(a.date)}"></label>
+    <label>検査者<input id="fInsp" value="${esc(a.inspector)}" list="inspList"></label></div>
+    <label>検査場所<input id="fLoc" value="${esc(a.location)}" list="locList" placeholder="例：北面 5〜7階 X2〜X4通り"></label>
+    <datalist id="locList">${locs.map(l => `<option value="${esc(l)}">`).join('')}</datalist>
+    <datalist id="inspList">${insps.map(l => `<option value="${esc(l)}">`).join('')}</datalist>
+    <label style="margin-bottom:0">結果</label>
+    <div class="resSel">${Object.entries(RESULTS).map(([k, v]) => `<button type="button" data-r="${k}" class="${a.result === k ? 'on' : ''}" style="--c:${v.color}">${v.label}</button>`).join('')}</div>
+    <label>不良枚数（浮き・割れ）<input type="number" id="fCount" min="0" inputmode="numeric" value="${esc(a.count)}" placeholder="任意"></label>
+    <label>備考<textarea id="fMemo" rows="2" placeholder="任意">${esc(a.memo)}</textarea></label>
+    ${area ? `<div class="muted small">登録：${esc(area.createdBy || '')} ${fmtDT(area.createdAt)}${area.updatedAt && area.updatedAt !== area.createdAt ? ` ／ 更新：${esc(area.updatedBy || '')} ${fmtDT(area.updatedAt)}` : ''}</div>` : ''}
+    <div class="mbtns">${area ? '<button class="danger" id="fDel">削除</button>' : ''}<button id="fCancel">${area ? '閉じる' : 'キャンセル'}</button><button class="primary" id="fSave">保存</button></div>`);
+  let res = a.result;
+  $$('.resSel button').forEach(b => b.onclick = () => { res = b.dataset.r; $$('.resSel button').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#fCancel').onclick = () => { closeModal(); resetDraft(); S.sel = null; renderAreas(); };
+  $('#fSave').onclick = () => {
+    const now = Date.now();
+    const data = {date: $('#fDate').value, inspector: $('#fInsp').value.trim(), location: $('#fLoc').value.trim(), result: res,
+      count: $('#fCount').value === '' ? '' : Number($('#fCount').value), memo: $('#fMemo').value.trim(), updatedAt: now, updatedBy: S.name};
+    if (!data.date || !data.inspector) { toast('検査日と検査者は必須です'); return; }
+    const p = area ? store.set('areas', area.id, data)
+                   : store.set('areas', uid(), {...data, drawingId: S.cur.id, pts, createdAt: now, createdBy: S.name});
+    p.catch(err => toast('保存エラー：' + err.message));
+    S.lastLoc = data.location; closeModal(); resetDraft(); S.sel = null; renderAreas();
+    toast(store.mode === 'cloud' && !navigator.onLine ? 'オフライン保存しました（電波復帰後に同期）' : '保存しました');
+  };
+  if (area) $('#fDel').onclick = () => {
+    if (!confirm('この検査記録を削除します。よろしいですか？')) return;
+    store.del('areas', area.id).catch(err => toast('削除エラー：' + err.message));
+    closeModal(); S.sel = null; toast('削除しました');
+  };
+}
+
+/* メニュー（画像出力など） */
+$('#vMore').onclick = () => {
+  openModal(`<h3>メニュー</h3><div class="menuList">
+    <button id="mImg">🖼 検査状況を画像で保存・共有</button>
+    <button id="mLbl">🏷 ラベル（日付・検査者）表示：${S.labels ? 'ON' : 'OFF'}</button>
+    <button id="mFit">⤢ 全体表示</button>
+    </div><div class="mbtns"><button id="mClose">閉じる</button></div>`);
+  $('#mClose').onclick = closeModal;
+  $('#mImg').onclick = () => { closeModal(); exportImage(); };
+  $('#mLbl').onclick = () => { S.labels = !S.labels; closeModal(); renderAreas(); };
+  $('#mFit').onclick = () => { closeModal(); fit(); };
+};
+async function shareOrDownload(blob, name) {
+  const file = new File([blob], name, {type: blob.type});
+  if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file], title: name}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+async function exportImage() {
+  const d = S.cur; const src = imgCache[d.id]; if (!src) { toast('図面画像を読み込み中です'); return; }
+  toast('画像を作成中…');
+  const img = await loadImg(src); const W = d.w, H = d.h; const head = Math.round(Math.max(60, W * 0.055));
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H + head; const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, head, W, H);
+  const list = S.areas.filter(a => a.drawingId === d.id && !S.hidden.has(a.result) && a.pts?.length >= 3).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const fs = Math.max(11, W / 120), lw = Math.max(2, W / 900);
+  for (const a of list) {
+    const c = resColor(a.result); ctx.beginPath();
+    a.pts.forEach((p, i) => { const x = p.x * W, y = head + p.y * H; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath();
+    ctx.globalAlpha = .25; ctx.fillStyle = c; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = lw; ctx.strokeStyle = c; ctx.stroke();
+  }
+  if (S.labels) {
+    ctx.font = `bold ${fs}px sans-serif`; ctx.lineJoin = 'round';
+    for (const a of list) {
+      const x = Math.min(...a.pts.map(p => p.x)) * W + fs * .3, y = head + Math.min(...a.pts.map(p => p.y)) * H + fs * 1.1;
+      const t = shortDate(a.date) + ' ' + (a.inspector || '');
+      ctx.lineWidth = fs * .28; ctx.strokeStyle = '#fff'; ctx.strokeText(t, x, y); ctx.fillStyle = '#0f172a'; ctx.fillText(t, x, y);
+    }
+  }
+  const hf = head * .36; ctx.fillStyle = '#0f172a'; ctx.font = `bold ${hf}px sans-serif`; ctx.textBaseline = 'middle';
+  ctx.fillText(`${SITE_NAME}　${d.name}　タイル打診検査状況（${today()} 出力）`, head * .3, head * .5);
+  let lx = W - head * .3; ctx.font = `${hf * .8}px sans-serif`;
+  for (const [k, v] of Object.entries(RESULTS).reverse()) {
+    const t = `${v.label} ${list.filter(a => a.result === k).length}`; const tw = ctx.measureText(t).width;
+    lx -= tw; ctx.fillStyle = '#0f172a'; ctx.fillText(t, lx, head * .5); lx -= hf * 1.1;
+    ctx.fillStyle = v.color; ctx.fillRect(lx, head * .5 - hf * .4, hf * .8, hf * .8); lx -= hf * .9;
+  }
+  ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, head - 1); ctx.lineTo(W, head - 1); ctx.stroke();
+  cv.toBlob(b => shareOrDownload(b, `${d.name}_打診検査_${today()}.png`), 'image/png');
+}
+
+/* ---------------- 検査記録一覧 ---------------- */
+function fillSelect(sel, items, allLabel) {
+  const cur = sel.value;
+  sel.innerHTML = `<option value="">${allLabel}</option>` + items.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+  if (items.some(([v]) => v === cur)) sel.value = cur;
+}
+function filteredRecords() {
+  const fd = $('#rDraw').value, fr = $('#rRes').value, fi = $('#rInsp').value, f1 = $('#rFrom').value, f2 = $('#rTo').value, q = $('#rQ').value.trim();
+  return S.areas.filter(a => (!fd || a.drawingId === fd) && (!fr || a.result === fr) && (!fi || a.inspector === fi)
+      && (!f1 || (a.date || '') >= f1) && (!f2 || (a.date || '') <= f2)
+      && (!q || (a.location || '').includes(q) || (a.memo || '').includes(q)))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
+}
+function renderRecords() {
+  fillSelect($('#rDraw'), sortedDrawings().map(d => [d.id, d.name]), '図面：すべて');
+  fillSelect($('#rRes'), Object.entries(RESULTS).map(([k, v]) => [k, v.label]), '結果：すべて');
+  fillSelect($('#rInsp'), [...new Set(S.areas.map(a => a.inspector).filter(Boolean))].map(n => [n, n]), '検査者：すべて');
+  const rows = filteredRecords(); const dmap = Object.fromEntries(S.drawings.map(d => [d.id, d]));
+  const bad = rows.reduce((s, a) => s + (Number(a.count) || 0), 0);
+  const byRes = Object.entries(RESULTS).map(([k, v]) => `${v.label} ${rows.filter(a => a.result === k).length}`).join(' ／ ');
+  $('#rSum').textContent = `${rows.length}件（${byRes}）　不良枚数 合計 ${bad}枚`;
+  $('#rBody').innerHTML = rows.length ? rows.map(a => `<tr data-id="${a.id}" data-d="${a.drawingId}">
+    <td>${esc(a.date)}</td><td>${esc(dmap[a.drawingId]?.name || '（削除済）')}</td><td>${esc(a.location)}</td>
+    <td><span class="tag" style="background:${resColor(a.result)}">${esc(resLabel(a.result))}</span></td>
+    <td>${a.count === '' || a.count == null ? '' : esc(a.count)}</td><td>${esc(a.inspector)}</td><td class="memo">${esc(a.memo)}</td></tr>`).join('')
+    : '<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">該当する記録はありません</td></tr>';
+}
+['#rDraw', '#rRes', '#rInsp', '#rFrom', '#rTo'].forEach(s => $(s).onchange = renderRecords);
+$('#rQ').oninput = renderRecords;
+$('#rBody').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr && S.drawings.some(d => d.id === tr.dataset.d)) openDrawing(tr.dataset.d, tr.dataset.id); };
+$('#csvBtn').onclick = () => {
+  const dmap = Object.fromEntries(S.drawings.map(d => [d.id, d]));
+  const head = ['検査日', '図面', '種別', '検査場所', '結果', '不良枚数', '検査者', '備考', '登録者', '登録日時', '最終更新者', '最終更新日時'];
+  const lines = [head, ...filteredRecords().map(a => [a.date, dmap[a.drawingId]?.name, dmap[a.drawingId]?.kind, a.location, resLabel(a.result), a.count, a.inspector, a.memo, a.createdBy, fmtDT(a.createdAt), a.updatedBy, fmtDT(a.updatedAt)])]
+    .map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+  shareOrDownload(new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv'}), `打診検査記録_${SITE_ID}_${today()}.csv`);
+};
+
+/* ---------------- 設定 ---------------- */
+$('#hSettings').onclick = () => {
+  openModal(`<h3>設定</h3>
+    <label>自分の名前（検査者の初期値）<input id="sName" value="${esc(S.name)}"></label>
+    <button id="sNameSave">名前を保存</button><hr>
+    <label>現在のPIN<input id="sPin0" type="password" inputmode="numeric" autocomplete="off"></label>
+    <label>新しいPIN（6桁以上）<input id="sPin1" type="password" inputmode="numeric" autocomplete="off"></label>
+    <button id="sPinSave">PINを変更（全員共通・同じFirebaseの全アプリに反映）</button><hr>
+    <div class="muted small">保存先：${store.mode === 'cloud' ? 'Firebase（共有・リアルタイム同期）' : 'この端末のみ（デモモード）'}<br>現場ID：${esc(SITE_ID)}　図面 ${S.drawings.length}枚 ／ 検査記録 ${S.areas.length}件</div>
+    <div class="mbtns"><button class="danger" id="sLogout">ログアウト</button><button id="sClose">閉じる</button></div>`);
+  $('#sClose').onclick = closeModal;
+  $('#sNameSave').onclick = () => { const n = $('#sName').value.trim(); if (!n) return; S.name = n; localStorage.setItem('dashin_name', n); $('#hUser').textContent = n + ' さん'; toast('名前を保存しました'); };
+  $('#sPinSave').onclick = async () => {
+    const p0 = $('#sPin0').value.trim(), p1 = $('#sPin1').value.trim();
+    if (p1.length < 6) { toast('新しいPINは6桁以上にしてください'); return; }
+    try {
+      const r = await store.changePin(p0, p1);
+      if (r === 'old') { toast('現在のPINが違います'); return; }
+      toast('PINを変更しました（他の端末は新PINの再入力が必要です）'); $('#sPin0').value = $('#sPin1').value = '';
+    } catch (e) { toast('変更に失敗：' + e.message); }
+  };
+  $('#sLogout').onclick = async () => { try { await store.logout(); } catch (e) {} location.reload(); };
+};
+
+init();
+</script>
+</body>
+</html>

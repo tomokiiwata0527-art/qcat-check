@@ -1,28 +1,83 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ===== 共通 =====
     function signedIn() { return request.auth != null; }
+    // Q-CAT用：個人アカウント（メール／パスワード）でのログインのみ。打診の匿名ログインは除外
+    function realUser() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
     function isAdmin() {
-      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return realUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    // 打診用：PIN照合
+    function pinValue() {
+      return get(/databases/$(database)/documents/secrets/pin).data.value;
+    }
+    function pinOk() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.pin == pinValue();
     }
 
+    // ===== Q-CAT =====
     // 管理者名簿：本人の有無確認のみ可。登録・変更はFirebaseコンソールからのみ。
     match /admins/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if realUser() && request.auth.uid == uid;
       allow write: if false;
     }
 
+    // 削除履歴：作成のみ可（本人名義）。閲覧は管理者のみ。変更・削除不可。
+    match /deletions/{id} {
+      allow create: if realUser() && request.resource.data.deletedBy == request.auth.uid;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
     match /measurements/{id} {
-      allow read: if signedIn();
+      allow read: if realUser();
       // 新規記録は「確認待ち」でのみ作成可。本人のuidを記録させる。
-      allow create: if signedIn()
+      allow create: if realUser()
                     && request.resource.data.createdBy == request.auth.uid
                     && request.resource.data.status == 'pending';
       // 更新は管理者のみ、確認に関する項目だけ。算定値・座標は書き換え不可。
       allow update: if isAdmin()
                     && request.resource.data.diff(resource.data).affectedKeys()
                          .hasOnly(['status', 'reviewComment', 'reviewedBy', 'reviewedAt']);
-      allow delete: if false;   // 品質記録は削除不可
+      // 削除：管理者、または登録した本人。削除の履歴は deletions に残る
+      allow delete: if realUser() && (isAdmin() || resource.data.createdBy == request.auth.uid);
+
+      // 縮小画像（photo / shot / overlay）。Storageを使わずFirestoreに保存する
+      match /images/{kind} {
+        allow read: if realUser();
+        allow create: if realUser()
+                      && kind in ['photo', 'shot', 'overlay']
+                      && request.resource.data.keys().hasOnly(['data'])
+                      && request.resource.data.data is string
+                      && request.resource.data.data.size() < 1000000;
+        allow update: if false;
+        allow delete: if realUser() && (isAdmin()
+                      || get(/databases/$(database)/documents/measurements/$(id)).data.createdBy == request.auth.uid);
+      }
+    }
+
+    // ===== 打診検査（dashin.html） =====
+    // PIN本体：アプリからは読めない。PIN照合済みの端末だけが変更可（6桁以上）。
+    match /secrets/{d} {
+      allow read: if false;
+      allow write: if pinOk() && d == 'pin'
+                   && request.resource.data.value is string
+                   && request.resource.data.value.size() >= 6;
+    }
+    // 参加登録：自分のuidに正しいPINを書いた場合だけ許可
+    match /members/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+                            && request.resource.data.pin == pinValue();
+    }
+    match /dashin_sites/{rest=**} {
+      allow read, write: if pinOk();
     }
   }
 }

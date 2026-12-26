@@ -1,13 +1,11 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    // 旧方式（Storage保存）のQ-CAT画像。現在の保存先はFirestore。閲覧のみ残し、匿名ログイン（打診）は除外
     match /measurements/{id}/{file} {
-      allow read: if request.auth != null;
-      // 画像の新規作成のみ（上書き・削除は不可）
-      allow create: if request.auth != null
-                    && request.resource.size < 10 * 1024 * 1024
-                    && request.resource.contentType.matches('image/.*');
-      allow update, delete: if false;
+      allow read: if request.auth != null
+                  && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      allow write: if false;
     }
   }
 }
